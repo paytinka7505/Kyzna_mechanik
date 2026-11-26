@@ -1,0 +1,1777 @@
+{
+  "synthetic": true,
+  "vehicles": [
+    {
+      "vehicle_id": "А001АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-01-01",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-01-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-01-03",
+          "scenario": "check_failed"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А002АА777",
+      "make": "МАЗ",
+      "model": "5551",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-02-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-02-02",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-02-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-02-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А003АА777",
+      "make": "МАЗ",
+      "model": "54331",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-03-01",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-03-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-03-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-03-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-03-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А004АА777",
+      "make": "Урал",
+      "model": "4320-10",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-04-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-04-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-04-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А005АА777",
+      "make": "Урал",
+      "model": "5557-10",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-05-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-05-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-05-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-05-04",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А006АА777",
+      "make": "Урал",
+      "model": "43206",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-06-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-06-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-06-03",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-06-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-06-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А007АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-07-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-07-02",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-07-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А008АА777",
+      "make": "МАЗ",
+      "model": "5551",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-08-01",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-08-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-08-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-08-04",
+          "scenario": "normal"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А009АА777",
+      "make": "МАЗ",
+      "model": "54331",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-09-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-09-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-09-03",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-09-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-09-05",
+          "scenario": "check_failed"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А010АА777",
+      "make": "Урал",
+      "model": "4320-10",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-10-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-10-02",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-10-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А011АА777",
+      "make": "Урал",
+      "model": "5557-10",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-11-01",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-11-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-11-03",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-11-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А012АА777",
+      "make": "Урал",
+      "model": "43206",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-12-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-12-02",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-12-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-12-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-12-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А013АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-236М2",
+      "sessions": [
+        {
+          "session_id": "S-13-01",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-13-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-13-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А014АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-14-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-14-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-14-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-14-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А015АА777",
+      "make": "МАЗ",
+      "model": "5551",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-15-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-15-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-15-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-15-04",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-15-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А016АА777",
+      "make": "МАЗ",
+      "model": "54331",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-16-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-16-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-16-03",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А017АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-17-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-17-02",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-17-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-17-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А018АА777",
+      "make": "МАЗ",
+      "model": "5551",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-18-01",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-18-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-18-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-18-04",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-18-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А019АА777",
+      "make": "МАЗ",
+      "model": "54331",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-19-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-19-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-19-03",
+          "scenario": "normal"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А020АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-20-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-20-02",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-20-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-20-04",
+          "scenario": "check_failed"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А021АА777",
+      "make": "МАЗ",
+      "model": "5551",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-21-01",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-21-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-21-03",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-21-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-21-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А022АА777",
+      "make": "МАЗ",
+      "model": "54331",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-22-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-22-02",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-22-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А023АА777",
+      "make": "МАЗ",
+      "model": "5337",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-23-01",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-23-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-23-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-23-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А024АА777",
+      "make": "МАЗ",
+      "model": "5551",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-24-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-24-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-24-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-24-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-24-05",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А025АА777",
+      "make": "МАЗ",
+      "model": "54331",
+      "engine_model": "ЯМЗ-536",
+      "sessions": [
+        {
+          "session_id": "S-25-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-25-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-25-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А026АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-26-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-26-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-26-03",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-26-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А027АА777",
+      "make": "ПАЗ",
+      "model": "3206",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-27-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-27-02",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-27-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-27-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-27-05",
+          "scenario": "normal"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А028АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-28-01",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-28-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-28-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А029АА777",
+      "make": "ПАЗ",
+      "model": "3206",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-29-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-29-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-29-03",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-29-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А030АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-30-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-30-02",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-30-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-30-04",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-30-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А031АА777",
+      "make": "ПАЗ",
+      "model": "3206",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-31-01",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-31-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-31-03",
+          "scenario": "check_failed"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А032АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-32-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-32-02",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-32-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-32-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А033АА777",
+      "make": "ПАЗ",
+      "model": "3206",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-33-01",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-33-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-33-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-33-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-33-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А034АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-34-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-34-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-34-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А035АА777",
+      "make": "ПАЗ",
+      "model": "3206",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-35-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-35-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-35-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-35-04",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А036АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-36-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-36-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-36-03",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-36-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-36-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А037АА777",
+      "make": "ПАЗ",
+      "model": "3206",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-37-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-37-02",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-37-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А038АА777",
+      "make": "ПАЗ",
+      "model": "3205",
+      "engine_model": "ЗМЗ-5234.10",
+      "sessions": [
+        {
+          "session_id": "S-38-01",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-38-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-38-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-38-04",
+          "scenario": "normal"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А039АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-39-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-39-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-39-03",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-39-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-39-05",
+          "scenario": "check_failed"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А040АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-40-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-40-02",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-40-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А041АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-41-01",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-41-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-41-03",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-41-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А042АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-42-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-42-02",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-42-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-42-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-42-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А043АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-43-01",
+          "scenario": "check_failed"
+        },
+        {
+          "session_id": "S-43-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-43-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А044АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-44-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F01",
+          "anomaly_score": 0.72,
+          "confidence": 0.56,
+          "signal_quality": "warning"
+        },
+        {
+          "session_id": "S-44-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-44-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-44-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А045АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-45-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F07",
+          "anomaly_score": 0.76,
+          "confidence": 0.86,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-45-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-45-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-45-04",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-45-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А046АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40905.10",
+      "sessions": [
+        {
+          "session_id": "S-46-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F11",
+          "anomaly_score": 0.44,
+          "confidence": 0.79,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-46-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-46-03",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А047АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40904.10",
+      "sessions": [
+        {
+          "session_id": "S-47-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F02",
+          "anomaly_score": 0.91,
+          "confidence": 0.55,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-47-02",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-47-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-47-04",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А048АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40904.10",
+      "sessions": [
+        {
+          "session_id": "S-48-01",
+          "scenario": "normal",
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-48-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-48-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-48-04",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-48-05",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А049АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40904.10",
+      "sessions": [
+        {
+          "session_id": "S-49-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F14",
+          "anomaly_score": 0.82,
+          "confidence": 0.91,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-49-02",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-49-03",
+          "scenario": "normal"
+        }
+      ]
+    },
+    {
+      "vehicle_id": "А050АА777",
+      "make": "УАЗ",
+      "model": "Патриот",
+      "engine_model": "ЗМЗ-40904.10",
+      "sessions": [
+        {
+          "session_id": "S-50-01",
+          "scenario": "anomaly",
+          "anomaly_type": "F10",
+          "anomaly_score": 0.68,
+          "confidence": 0.81,
+          "signal_quality": "bad"
+        },
+        {
+          "session_id": "S-50-02",
+          "scenario": "normal"
+        },
+        {
+          "session_id": "S-50-03",
+          "scenario": "anomaly",
+          "anomaly_type": "F09",
+          "anomaly_score": 0.88,
+          "confidence": 0.93,
+          "signal_quality": "good"
+        },
+        {
+          "session_id": "S-50-04",
+          "scenario": "check_failed"
+        }
+      ]
+    }
+  ]
+}

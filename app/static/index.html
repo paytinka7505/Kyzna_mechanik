@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#15231d">
+  <title>Цифровой механик</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <div class="brand">Цифровой механик</div>
+    <div class="subtitle">Вердикт → проверка по руководству → заявка</div>
+  </div>
+  <div id="modeBadge" class="badge">Загрузка…</div>
+</header>
+<nav class="tabs" aria-label="Режим работы">
+  <button id="mechanicTab" class="tab active">Механик</button>
+  <button id="fleetTab" class="tab">Главный механик</button>
+</nav>
+<main>
+  <section id="mechanicView">
+    <div class="vehicle-panel">
+      <label>Автомобиль
+        <select id="vehicleSelect" aria-label="Выбор автомобиля"></select>
+      </label>
+      <div id="vehicleMeta" class="vehicle-meta"></div>
+      <label>Проверка
+        <select id="sessionSelect" aria-label="Выбор проверки"></select>
+      </label>
+      <button id="diagnoseButton" class="primary big">Получить результат диагностики</button>
+      <div class="thresholds">Уверенно: ≥0,70 · Осторожно: 0,50–0,69 · Ниже 0,50: перезамер</div>
+    </div>
+
+    <section id="chat" class="chat" aria-live="polite">
+      <div class="message assistant">Выберите автомобиль и проверку. Я объясню готовый вердикт ML, найду действия только в руководстве этого двигателя и подготовлю заявку после вашей команды.</div>
+    </section>
+
+    <div class="quick-actions">
+      <button data-command="Покажи историю и график">История</button>
+      <button data-command="Оформи заявку на дефектовку">Проект заявки</button>
+      <button data-command="Можно ли своим ходом перегнать машину на базу?">Можно ли перегнать?</button>
+    </div>
+    <form id="chatForm" class="composer">
+      <select id="detailMode" title="Подробность ответа" aria-label="Подробность ответа">
+        <option value="brief">Кратко</option>
+        <option value="detailed">Подробно</option>
+      </select>
+      <textarea id="messageInput" rows="2" placeholder="Вопрос по руководству…" required></textarea>
+      <button id="voiceButton" type="button" title="Голосовой ввод" aria-label="Голосовой ввод">🎙</button>
+      <button class="send" type="submit" aria-label="Отправить">➤</button>
+    </form>
+  </section>
+
+  <section id="fleetView" hidden>
+    <div class="fleet-head">
+      <div><h1>Состояние парка</h1><p>По последней проверке каждого ТС. Без прогнозов отказов.</p></div>
+      <button id="refreshFleet">Обновить</button>
+    </div>
+    <div id="fleetCounts" class="count-grid"></div>
+    <div id="fleetList" class="fleet-list"></div>
+  </section>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

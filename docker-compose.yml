@@ -1,0 +1,52 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        INSTALL_ML: ${INSTALL_ML:-false}
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data/demo
+      INDEX_PATH: /private/index
+      DATABASE_PATH: /private/state/app.db
+    volumes:
+      - ${KB_PATH:-./private_kb}:/private/kb:ro
+      - ${INDEX_PATH:-./var/index}:/private/index
+      - ./var/state:/private/state
+    depends_on:
+      - mock-ml
+      - mock-toir
+    restart: unless-stopped
+
+  mock-ml:
+    build: .
+    command: uvicorn mocks.ml_api:app --host 0.0.0.0 --port 8101
+    environment:
+      DATA_DIR: /app/data/demo
+    restart: unless-stopped
+
+  mock-toir:
+    build: .
+    command: uvicorn mocks.toir_api:app --host 0.0.0.0 --port 8102
+    environment:
+      DATA_DIR: /app/data/demo
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    command: caddy reverse-proxy --from ${DOMAIN:-:80} --to app:8000
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,10 @@
+.git
+.env
+.venv
+__pycache__
+.pytest_cache
+var
+kb
+private_kb
+*.pdf
+*.log

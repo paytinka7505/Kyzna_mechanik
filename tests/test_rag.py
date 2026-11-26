@@ -1,0 +1,34 @@
+import pytest
+
+from app.domain import ToolError
+
+
+def test_search_is_engine_isolated(retriever):
+    for engine in ["ЯМЗ-236М2", "ЯМЗ-536", "ЗМЗ-5234.10", "ЗМЗ-40904.10", "ЗМЗ-40905.10"]:
+        results = retriever.search(engine, "турбокомпрессор наддув осмотр", 2)
+        assert results
+        assert all(r["chunk_id"].startswith("demo:") for r in results)
+
+
+def test_foreign_reference_is_rejected(retriever):
+    results = retriever.search("ЯМЗ-536", "турбокомпрессор наддув осмотр", 1)
+    retriever.register_evidence("conv", results)
+    ref = results[0]
+    with pytest.raises(ToolError) as error:
+        retriever.validate_reference("conv", "ЯМЗ-236М2", ref["chunk_id"], ref["manual"], ref["pdf_page"])
+    assert error.value.code == "FOREIGN_ENGINE_REFERENCE"
+
+
+def test_unreturned_reference_is_rejected(retriever):
+    results = retriever.search("ЯМЗ-536", "турбокомпрессор наддув осмотр", 1)
+    with pytest.raises(ToolError) as error:
+        retriever.validate_reference("other", "ЯМЗ-536", results[0]["chunk_id"], results[0]["manual"], results[0]["pdf_page"])
+    assert error.value.code == "NO_VALID_REFERENCES"
+
+
+def test_unverified_number_is_rejected(retriever):
+    results = retriever.search("ЯМЗ-536", "момент затяжки крышек коренных подшипников", 1)
+    retriever.register_evidence("numbers", results)
+    with pytest.raises(ToolError) as error:
+        retriever.verify_operations("numbers", [results[0]["chunk_id"]], ["Затянуть 999 Н·м"])
+    assert error.value.code == "UNVERIFIED_OPERATION"

@@ -1,0 +1,13 @@
+[project]
+name = "digital-mechanic"
+version = "0.1.0"
+description = "AI assistant for acoustic engine diagnostics"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
