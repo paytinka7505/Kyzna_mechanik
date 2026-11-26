@@ -1,6 +1,6 @@
 # Third-party libraries, models and APIs
 
-Проект создан в рамках текущего спринта. Ранее созданные внутренние наработки не использовались. Ниже — фактически используемые и опциональные зависимости; версии фиксируются установленным окружением (`pip freeze` для release).
+Проект создан в рамках текущего спринта. Использованы предоставленные организаторами синтетические `vehicles.json`, `fault_types.json`, OpenAPI и контрактные тесты Mock ML/ТОиР из архива `neurodvs_hackathon_mock_2026-11-16`; собственные mock clients/adapters реализованы по этим контрактам. Ранее созданные внутренние наработки команды не использовались. Ниже — фактически используемые и опциональные зависимости; версии фиксируются установленным окружением (`pip freeze` для release).
 
 ## Runtime
 
@@ -11,7 +11,8 @@
 - rank-bm25 — lexical retrieval.
 - PyMuPDF — PDF text/rendering; перед коммерческим использованием проверить AGPL/commercial licensing условия конкретной версии.
 - Pillow — OCR image conversion.
-- pytesseract + системный Tesseract OCR (`rus`, `eng`) — OCR.
+- pytesseract + системный Tesseract OCR (`rus`, `eng`) — предпочтительный OCR.
+- EasyOCR, PyTorch, torchvision, OpenCV, SciPy/scikit-image и их транзитивные зависимости — опциональный project-isolated OCR fallback; модели `craft_mlt_25k.pth` и `cyrillic_g2.pth`, MD5 проверены.
 - SQLite (Python stdlib) — локальное хранилище.
 - Caddy Docker image — HTTPS reverse proxy.
 - Docker/Python base images — контейнерный runtime.
@@ -33,6 +34,7 @@
 ## Данные
 
 - `data/demo` — собственные синтетические ТС и проверки.
+- `data/official` — синтетические ТС и проверки организаторов хакатона, 50 ТС/195 проверок.
 - `data/demo_kb` — собственные учебные чанки, явно помеченные как синтетические; не являются выдержками из руководств и не содержат реальных нормативов.
 - PDF заказчика и производные приватные индексы не включены в репозиторий.
 

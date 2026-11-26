@@ -16,7 +16,21 @@ from app.rag.engine_map import GROUP_MANUALS, engine_group
 TOKEN_RE = re.compile(r"[a-zA-Zа-яА-ЯёЁ0-9]+(?:[.-][0-9]+)?", re.UNICODE)
 STOP = {
     "и", "в", "во", "на", "по", "для", "как", "что", "это", "при", "не", "из",
-    "the", "a", "an", "какой", "какая", "можно", "ли", "нужно", "сделать", "проверка",
+    "the", "a", "an", "какой", "какая", "какое", "какие", "можно", "ли", "нужно",
+    "сделать", "проверка", "проверить", "расскажи", "покажи", "есть",
+}
+OUT_OF_SCOPE_TERMS = {
+    "цена", "стоимость", "стоимости", "поставщик", "поставщика", "поставщиком",
+    "прогноз", "прогнозу", "марс", "марса",
+}
+OUT_OF_SCOPE_PHRASES = ("сколько стоит", "на складе", "в наличии", "купить", "заказать")
+QUERY_EXPANSIONS = {
+    "холостом": {"холостого"}, "ходу": {"хода"}, "оборотах": {"вращения", "частоты"},
+    "затяжки": {"затянуть", "затянуться"}, "момент": {"моментом"},
+    "проверки": {"проверка"}, "ремонт": {"ремонту"}, "заменить": {"замена"},
+    "турбины": {"турбокомпрессора", "ткр"}, "турбина": {"турбокомпрессор", "ткр"},
+    "турбокомпрессор": {"турбокомпрессора", "ткр"}, "осмотр": {"осмотреть", "осмотра"},
+    "клапанов": {"клапанного"}, "цепи": {"цепь"}, "масло": {"масла"},
 }
 
 
@@ -102,17 +116,45 @@ class ManualRetriever:
         chunks = self._by_group.get(group, [])
         if not chunks:
             raise ToolError("ENGINE_NOT_INDEXED", f"Для двигателя {engine} нет индекса")
-        q_tokens = tokenize(query)
         q_significant = significant(query)
+        if not q_significant:
+            raise ToolError("LOW_RELEVANCE", "Уточните предметный вопрос к руководству")
+        if q_significant & OUT_OF_SCOPE_TERMS or any(
+            phrase in query.lower() for phrase in OUT_OF_SCOPE_PHRASES
+        ):
+            raise ToolError(
+                "OUT_OF_SCOPE",
+                "Вопрос вне базы руководств: цены, остатки и прогнозы отказов не предоставляются",
+            )
+        variants = {token: {token, *QUERY_EXPANSIONS.get(token, set())} for token in q_significant}
+        q_tokens = sorted({variant for values in variants.values() for variant in values})
         bm_scores = np.asarray(self._bm25[group].get_scores(q_tokens), dtype=float)
         max_bm = float(bm_scores.max()) if len(bm_scores) else 0.0
         lexical = bm_scores / max_bm if max_bm > 0 else bm_scores
+        chunk_terms = [significant(c["text"] + " " + c.get("section", "")) for c in chunks]
         coverage = np.asarray([
-            len(q_significant & significant(c["text"] + " " + c.get("section", ""))) /
-            max(1, len(q_significant))
-            for c in chunks
+            sum(bool(variants[token] & terms) for token in q_significant) / len(q_significant)
+            for terms in chunk_terms
         ])
-        base = 0.70 * lexical + 0.30 * coverage
+        base = 0.30 * lexical + 0.70 * coverage
+        if {"момент", "затяжки"} <= q_significant:
+            boosts = np.asarray([
+                0.12 if "момент" in c.get("section", "").lower() and "затяж" in c.get("section", "").lower() else 0.0
+                for c in chunks
+            ])
+            base = base + boosts
+        if "порядок" in q_significant and "затяжки" in q_significant:
+            boosts = np.asarray([
+                0.10 if any(word in c["text"].lower() for word in ("очередност", "последовательност")) else 0.0
+                for c in chunks
+            ])
+            base = base + boosts
+        coverage_threshold = min(self.settings.rag_min_coverage, 0.30, 2 / len(q_significant))
+        if len(q_significant) > 1 and float(coverage.max(initial=0.0)) < coverage_threshold:
+            raise ToolError(
+                "LOW_RELEVANCE",
+                f"В руководствах для {engine} нет фрагмента с достаточным покрытием вопроса",
+            )
         bm_rank = list(np.argsort(-bm_scores)[:30])
 
         dense_rank: list[int] = []
@@ -135,6 +177,9 @@ class ManualRetriever:
         for rank, idx in enumerate(dense_rank):
             rrf[int(idx)] += 1.0 / (60 + rank + 1)
         candidates = sorted(rrf, key=lambda i: rrf[i], reverse=True)[:20]
+        # BM25 alone can miss a page with all required words in a different word form.
+        candidates.extend(int(i) for i in np.argsort(-coverage)[:20])
+        candidates = list(dict.fromkeys(candidates))
         if not candidates:
             candidates = list(np.argsort(-base)[:20])
 
@@ -148,15 +193,20 @@ class ManualRetriever:
 
         ranked = sorted(
             candidates,
-            key=lambda i: rerank_scores.get(i, float(base[i]) + 20 * rrf[i]),
+            key=lambda i: rerank_scores.get(i, float(base[i])),
             reverse=True,
         )
         results = []
+        seen = set()
         for idx in ranked:
-            score = rerank_scores.get(idx, float(base[idx]))
+            score = min(1.0, rerank_scores.get(idx, float(base[idx])))
             if score < self.settings.rag_min_score:
                 continue
             chunk = chunks[idx]
+            identity = (chunk["document"], chunk["pdf_page"], chunk["text"])
+            if identity in seen:
+                continue
+            seen.add(identity)
             results.append({
                 "chunk_id": chunk["chunk_id"],
                 "manual": chunk["document"],
@@ -164,11 +214,34 @@ class ManualRetriever:
                 "section": chunk.get("section", ""),
                 "excerpt": chunk["text"][:1600],
                 "score": round(score, 4),
+                "coverage": round(float(coverage[idx]), 4),
                 "source_kind": chunk.get("source_kind", "text"),
+                "needs_visual_verification": bool(chunk.get("needs_visual_verification", False)),
                 "demo": bool(chunk.get("demo", False)),
             })
             if len(results) >= min(top_k, self.settings.rag_top_k):
                 break
+        # A tightening procedure and its numbered figure often occupy adjacent PDF pages.
+        for item in list(results):
+            text = item["excerpt"].lower()
+            if "затяж" not in text or "рисун" not in text:
+                continue
+            if len(results) >= min(top_k, self.settings.rag_top_k):
+                results.pop()
+            next_chunk = next(
+                (c for c in chunks
+                 if c["document"] == item["manual"] and int(c["pdf_page"]) == int(item["pdf_page"]) + 1),
+                None,
+            )
+            if next_chunk and all(c["chunk_id"] != next_chunk["chunk_id"] for c in results):
+                results.append({
+                    "chunk_id": next_chunk["chunk_id"], "manual": next_chunk["document"],
+                    "pdf_page": next_chunk["pdf_page"], "section": next_chunk.get("section", ""),
+                    "excerpt": next_chunk["text"][:1600], "score": item["score"],
+                    "coverage": item["coverage"], "source_kind": next_chunk.get("source_kind", "text"),
+                    "needs_visual_verification": bool(next_chunk.get("needs_visual_verification", False)),
+                    "demo": bool(next_chunk.get("demo", False)), "continuation": True,
+                })
         if not results:
             raise ToolError(
                 "LOW_RELEVANCE",
@@ -198,6 +271,11 @@ class ManualRetriever:
             raise ToolError("NO_VALID_REFERENCES", "Ссылка отсутствует в индексе")
         if chunk["engine_group"] != engine_group(engine):
             raise ToolError("FOREIGN_ENGINE_REFERENCE", "Ссылка относится к другому двигателю")
+        if chunk.get("needs_visual_verification", False):
+            raise ToolError(
+                "UNVERIFIED_REFERENCE",
+                "OCR-фрагмент требует визуальной сверки с PDF перед использованием в заявке",
+            )
         if chunk["document"] != manual or int(chunk["pdf_page"]) != int(pdf_page):
             raise ToolError("NO_VALID_REFERENCES", "Документ или PDF-страница не совпадают с индексом")
         if manual not in GROUP_MANUALS[engine_group(engine)]:

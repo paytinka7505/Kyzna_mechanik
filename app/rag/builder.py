@@ -1,17 +1,56 @@
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
 import fitz
+import numpy as np
 
 from app.rag.engine_map import engine_group
 
 
-def extract_pdf(pdf_path: Path, engine: str, manual: str, ocr: bool = True) -> list[dict[str, Any]]:
+_EASYOCR_READER = None
+
+
+def run_ocr(image) -> str:
+    """Prefer system Tesseract; use project-isolated EasyOCR as a portable fallback."""
+    if shutil.which("tesseract"):
+        import pytesseract
+        return pytesseract.image_to_string(image, lang="rus+eng").strip()
+    global _EASYOCR_READER
+    if _EASYOCR_READER is None:
+        import easyocr
+        model_dir = Path("var/models/easyocr")
+        model_dir.mkdir(parents=True, exist_ok=True)
+        _EASYOCR_READER = easyocr.Reader(
+            ["ru", "en"], gpu=False, model_storage_directory=str(model_dir),
+            download_enabled=True, verbose=True,
+        )
+    def evaluate(candidate):
+        result = _EASYOCR_READER.readtext(np.asarray(candidate), detail=1, paragraph=False)
+        if not result:
+            return "", 0.0
+        confidence = sum(float(item[2]) for item in result) / len(result)
+        return "\n".join(item[1] for item in result).strip(), confidence
+
+    best_text, best_score = evaluate(image)
+    # Full-page rotation is required for scanned drawings; rotating only text boxes is not enough.
+    if best_score < 0.45:
+        for angle in (-90, 90, 180):
+            text, score = evaluate(image.rotate(angle, expand=True))
+            if score > best_score:
+                best_text, best_score = text, score
+    return best_text
+
+
+def extract_pdf(pdf_path: Path, engines: list[str], manual: str, ocr: bool = True) -> list[dict[str, Any]]:
     """Extract page-bound chunks. OCR is used only for pages with sparse native text."""
     chunks = []
+    group = engine_group(engines[0])
+    if any(engine_group(engine) != group for engine in engines):
+        raise ValueError(f"Документ {manual} содержит двигатели из разных групп")
     document = fitz.open(pdf_path)
     sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
     for page_index, page in enumerate(document):
@@ -22,26 +61,26 @@ def extract_pdf(pdf_path: Path, engine: str, manual: str, ocr: bool = True) -> l
         alphanumeric = len(re.sub(r"\W", "", native))
         if ocr and alphanumeric < 80:
             try:
-                import pytesseract
-                pixmap = page.get_pixmap(dpi=300)
+                pixmap = page.get_pixmap(dpi=220)
                 from PIL import Image
                 image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-                ocr_text = pytesseract.image_to_string(image, lang="rus+eng").strip()
-                if len(ocr_text) > len(native):
-                    text = ocr_text
+                ocr_text = run_ocr(image)
+                if ocr_text:
+                    text = (native + "\n" + ocr_text).strip()
                     source_kind = "ocr"
             except Exception as exc:
                 # OCR failure must not silently replace native text or stop the whole index.
                 print(f"OCR skipped for {pdf_path.name} page {pdf_page}: {exc}")
         if not text.strip():
             continue
+        text = normalize_extracted_text(text)
         section = next((line.strip() for line in text.splitlines() if line.strip()), "")
         for number, part in enumerate(chunk_page(text), start=1):
             chunks.append({
                 "chunk_id": f"{sha256[:12]}:p{pdf_page}:c{number}",
                 "document": manual,
-                "engine_models": [engine],
-                "engine_group": engine_group(engine),
+                "engine_models": engines,
+                "engine_group": group,
                 "pdf_page": pdf_page,
                 "section": section[:300],
                 "source_kind": source_kind,
@@ -50,6 +89,12 @@ def extract_pdf(pdf_path: Path, engine: str, manual: str, ocr: bool = True) -> l
                 "needs_visual_verification": source_kind == "ocr",
             })
     return chunks
+
+
+def normalize_extracted_text(text: str) -> str:
+    # Repair line-wrap hyphenation while preserving all source words and page boundaries.
+    text = re.sub(r"([A-Za-zА-Яа-яЁё])[-\u00ad]\n([a-zа-яё])", r"\1\2", text)
+    return text
 
 
 def chunk_page(text: str, max_chars: int = 2200, overlap: int = 350) -> list[str]:
@@ -79,8 +124,7 @@ def build_index(manifest_path: Path, kb_path: Path, output: Path, ocr: bool = Tr
         pdf = kb_path / doc["filename"]
         if not pdf.exists():
             raise FileNotFoundError(f"Manual not found: {pdf}")
-        for engine in doc["engines"]:
-            all_chunks.extend(extract_pdf(pdf, engine, doc["manual"], ocr=ocr))
+        all_chunks.extend(extract_pdf(pdf, doc["engines"], doc["manual"], ocr=ocr))
     target = output / "chunks.jsonl"
     target.write_text(
         "\n".join(json.dumps(c, ensure_ascii=False) for c in all_chunks) + "\n",

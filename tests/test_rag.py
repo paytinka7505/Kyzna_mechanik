@@ -26,6 +26,16 @@ def test_unreturned_reference_is_rejected(retriever):
     assert error.value.code == "NO_VALID_REFERENCES"
 
 
+def test_unverified_ocr_reference_is_rejected(retriever):
+    results = retriever.search("ЯМЗ-536", "турбокомпрессор наддув осмотр", 1)
+    retriever.register_evidence("ocr", results)
+    ref = results[0]
+    retriever.by_id[ref["chunk_id"]]["needs_visual_verification"] = True
+    with pytest.raises(ToolError) as error:
+        retriever.validate_reference("ocr", "ЯМЗ-536", ref["chunk_id"], ref["manual"], ref["pdf_page"])
+    assert error.value.code == "UNVERIFIED_REFERENCE"
+
+
 def test_unverified_number_is_rejected(retriever):
     results = retriever.search("ЯМЗ-536", "момент затяжки крышек коренных подшипников", 1)
     retriever.register_evidence("numbers", results)

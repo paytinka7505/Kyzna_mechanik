@@ -82,7 +82,7 @@ class LocalAgent:
             code = diagnosis["ml"]["anomaly_type"]
             query = FAULT_QUERIES.get(code, "") + " общая дефектовка узла внешний осмотр"
             found = await call("search_manual", {
-                "engine": diagnosis["engine_model"], "query": query, "top_k": 2,
+                "engine": diagnosis["engine_model"], "query": query, "top_k": 4,
             })
             if not found["ok"]:
                 return self._result(
@@ -90,10 +90,20 @@ class LocalAgent:
                     "Рекомендую дефектовку, но заявку без проверенной ссылки не отправляю.",
                     cards, events,
                 )
-            chunk = found["data"]["chunks"][0]
-            operations = self.extract_steps(chunk["excerpt"])
-            if not operations:
-                return self._result("Не удалось подтвердить операции текстом источника. Заявка не создана.", cards, events)
+            chunk = None
+            operations = []
+            for candidate in found["data"]["chunks"]:
+                if candidate.get("needs_visual_verification"):
+                    continue
+                candidate_steps = self.extract_steps(candidate["excerpt"])
+                if len(candidate_steps) < 2:
+                    candidate_steps = self.extract_operations(candidate["excerpt"])
+                if candidate_steps:
+                    chunk = candidate
+                    operations = candidate_steps
+                    break
+            if not chunk or not operations:
+                return self._result("Не удалось подтвердить операции проверенным текстовым источником. Заявка не создана.", cards, events)
             draft = await call("draft_ticket", {
                 "vehicle_id": vehicle_id, "session_id": session_id,
                 "conclusion": (
@@ -180,18 +190,78 @@ class LocalAgent:
                 steps.append(step)
         return steps[:8]
 
+    @staticmethod
+    def safe_quote(text: str, limit: int) -> str:
+        """Clip only at a complete line/sentence boundary, never in the middle of a normative value."""
+        selected = []
+        used = 0
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if used + len(line) + 1 > limit:
+                break
+            selected.append(line)
+            used += len(line) + 1
+        if selected:
+            return "\n".join(selected)
+        for sentence in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", text)):
+            candidate = sentence.strip()
+            if candidate and len(candidate) <= limit:
+                return candidate
+        return ""
+
+    @staticmethod
+    def extract_operations(text: str) -> list[str]:
+        """Extract literal action sentences from manuals that use prose instead of numbered steps."""
+        cleaned = re.sub(r"\s+", " ", text).strip()
+        sentences = re.split(r"(?<=[.!?])\s+", cleaned)
+        markers = (
+            "проверить", "осмотреть", "очистить", "промыть", "защитить", "отсоедин",
+            "придерживать", "убедиться", "выполнить", "заменить", "отрегулировать",
+            "долить", "подключить", "вынуть", "снять", "установить", "зафиксировать",
+        )
+        operations = []
+        for sentence in sentences:
+            candidate = sentence.strip(" \n\r\t-–—")
+            lower = candidate.lower()
+            if len(candidate) < 25 or len(candidate) > 500:
+                continue
+            if any(marker in lower for marker in markers):
+                operations.append(candidate)
+            if len(operations) >= 4:
+                break
+        return operations
+
     def manual_answer(self, data: dict[str, Any], detailed: bool = False) -> str:
-        chunks = data["chunks"][:4 if detailed else 2]
+        requested = data["chunks"][:4 if detailed else 2]
+        chunks = []
+        seen_pages = set()
+        for chunk in requested:
+            identity = (chunk["manual"], chunk["pdf_page"])
+            if identity in seen_pages and not chunk.get("continuation"):
+                continue
+            seen_pages.add(identity)
+            chunks.append(chunk)
         lines = []
         if data.get("demo"):
             lines.append("⚠ ДЕМО: ниже синтетический учебный текст, не реальный ремонтный норматив.")
         for chunk in chunks:
-            steps = self.extract_steps(chunk["excerpt"])
             lines.append(f"Проверка по разделу «{chunk['section']}»:")
-            if steps:
-                lines.extend(steps if detailed else steps[:4])
+            if chunk.get("source_kind") == "verified_procedure":
+                # A reviewed figure/procedure must stay intact instead of being parsed as a numbered list.
+                lines.append(chunk["excerpt"])
             else:
-                lines.append(chunk["excerpt"][:700])
+                steps = self.extract_steps(chunk["excerpt"])
+                if steps:
+                    lines.extend(steps if detailed else steps[:4])
+                else:
+                    quote_limit = self.tools.settings.public_quote_max_chars if self.tools else 300
+                    quote = self.safe_quote(chunk["excerpt"], quote_limit)
+                    if quote:
+                        lines.append(quote)
+            if chunk.get("needs_visual_verification"):
+                lines.append("⚠ OCR этой страницы ещё требует визуальной сверки с PDF.")
             lines.append(f"Источник: {chunk['manual']}, PDF стр. {chunk['pdf_page']}.")
         lines.append("Ограничение: окончательный диагноз и выпуск в рейс определяет специалист после осмотра.")
         return "\n".join(lines)

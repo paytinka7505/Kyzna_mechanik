@@ -1,0 +1,2 @@
+# Optional project-isolated OCR fallback when system Tesseract is unavailable.
+easyocr>=1.7,<2.0

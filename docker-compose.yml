@@ -6,7 +6,7 @@ services:
         INSTALL_ML: ${INSTALL_ML:-false}
     env_file: .env
     environment:
-      DATA_DIR: /app/data/demo
+      DATA_DIR: /app/data/official
       INDEX_PATH: /private/index
       DATABASE_PATH: /private/state/app.db
     volumes:
@@ -22,14 +22,14 @@ services:
     build: .
     command: uvicorn mocks.ml_api:app --host 0.0.0.0 --port 8101
     environment:
-      DATA_DIR: /app/data/demo
+      DATA_DIR: /app/data/official
     restart: unless-stopped
 
   mock-toir:
     build: .
     command: uvicorn mocks.toir_api:app --host 0.0.0.0 --port 8102
     environment:
-      DATA_DIR: /app/data/demo
+      DATA_DIR: /app/data/official
     restart: unless-stopped
 
   caddy:

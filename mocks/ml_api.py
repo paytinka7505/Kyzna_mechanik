@@ -14,7 +14,8 @@ VEHICLES = raw["vehicles"] if isinstance(raw, dict) else raw
 BY_ID = {v["vehicle_id"]: v for v in VEHICLES}
 with (DATA_DIR / "fault_types.json").open(encoding="utf-8") as fh:
     faults = json.load(fh)
-FAULTS = {f["code"]: f["title"] for f in faults.get("fault_types", faults)}
+FAULT_ITEMS = faults["fault_types"] if isinstance(faults, dict) else faults
+FAULTS = {f["code"]: f["title"] for f in FAULT_ITEMS}
 
 app = FastAPI(title="Mock ML API", version="1.0")
 
@@ -46,6 +47,13 @@ def diagnose(request: DiagnoseRequest):
         }
     else:
         scenario = session
+    if "status" in session:
+        # Official hackathon format: a session already contains the exact ML response.
+        fields = (
+            "vehicle_id", "session_id", "status", "anomaly_type", "anomaly_title",
+            "anomaly_score", "confidence", "signal_quality", "description", "model_version",
+        )
+        return {key: session[key] for key in fields}
     kind = scenario["scenario"]
     quality = scenario.get("signal_quality", "good")
     base = {
