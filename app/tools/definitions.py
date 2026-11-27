@@ -50,6 +50,22 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "record_inspection",
+            "description": "Сохранить фактический результат сверки меток F08 до создания заявки. match — совпали, mismatch — не совпали.",
+            "parameters": _obj({
+                "vehicle_id": {"type": "string"}, "session_id": {"type": "string"},
+                "hypothesis": {
+                    "type": "string", "enum": ["F08_EARLY_INJECTION_TIMING"],
+                    "default": "F08_EARLY_INJECTION_TIMING",
+                },
+                "result": {"type": "string", "enum": ["match", "mismatch"]},
+                "note": {"type": "string", "default": ""},
+            }, ["vehicle_id", "session_id", "result"]),
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "draft_ticket",
             "description": "Сформировать, но НЕ отправить проект заявки только на ремонт или обслуживание с проверенными ссылками. Осмотр и проверка заявкой не являются.",
             "parameters": _obj({

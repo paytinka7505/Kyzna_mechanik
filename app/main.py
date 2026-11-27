@@ -14,7 +14,7 @@ from app.domain import ToolError
 from app.integrations.clients import MLClient, ToirClient
 from app.rag.retriever import ManualRetriever
 from app.storage import Storage
-from app.tools.manager import ToolManager
+from app.tools.manager import InspectionInput, ToolManager
 from app.vehicle_store import VehicleStore
 
 
@@ -24,6 +24,10 @@ class ChatRequest(BaseModel):
     vehicle_id: str | None = None
     session_id: str | None = None
     detail_mode: str = "brief"
+
+
+class InspectionRequest(InspectionInput):
+    conversation_id: str | None = None
 
 
 class StepRequest(BaseModel):
@@ -125,6 +129,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/fleet")
     async def fleet(request: Request, refresh: bool = False):
         return await request.app.state.tools.fleet_summary(refresh)
+
+    @app.post("/api/inspections")
+    async def inspection(payload: InspectionRequest, request: Request):
+        data = InspectionInput.model_validate(payload.model_dump(exclude={"conversation_id"}))
+        result = await request.app.state.tools.record_inspection(data, payload.conversation_id)
+        request.app.state.storage.audit(
+            "inspection_recorded", result, payload.conversation_id,
+        )
+        return result
 
     @app.post("/api/drafts/{draft_id}/confirm")
     def confirm(draft_id: str, request: Request, payload: ConfirmRequest | None = None):

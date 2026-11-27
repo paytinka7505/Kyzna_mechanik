@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -12,6 +12,17 @@ from app.rag.retriever import ManualRetriever
 from app.storage import Storage, utcnow
 from app.tickets import has_repair_action
 from app.vehicle_store import VehicleStore
+
+
+TIMING_HYPOTHESIS = "F08_EARLY_INJECTION_TIMING"
+
+
+class InspectionInput(BaseModel):
+    vehicle_id: str
+    session_id: str
+    hypothesis: Literal["F08_EARLY_INJECTION_TIMING"] = TIMING_HYPOTHESIS
+    result: Literal["match", "mismatch"]
+    note: str = Field(default="", max_length=1000)
 
 
 class DraftInput(BaseModel):
@@ -54,6 +65,10 @@ class ToolManager:
             elif name == "get_vehicle_history":
                 data = await self.get_vehicle_history(
                     args["vehicle_id"], args.get("include_diagnoses", True)
+                )
+            elif name == "record_inspection":
+                data = await self.record_inspection(
+                    InspectionInput.model_validate(args), conversation_id
                 )
             elif name == "draft_ticket":
                 data = await self.draft_ticket(conversation_id, DraftInput.model_validate(args))
@@ -155,6 +170,66 @@ class ToolManager:
         } for t in self.storage.tickets_for_vehicle(vehicle_id)]
         return {"vehicle_id": vehicle_id, "checks": checks, "tickets": tickets}
 
+    async def record_inspection(
+        self, data: InspectionInput, conversation_id: str | None = None,
+    ) -> dict[str, Any]:
+        self.vehicles.validate_session(data.vehicle_id, data.session_id)
+        diagnosis = await self.run_diagnosis(data.vehicle_id, data.session_id)
+        if (
+            diagnosis["ml"].get("anomaly_type") != "F08"
+            or not diagnosis["decision"].get("can_describe_defect")
+        ):
+            raise ToolError(
+                "INSPECTION_NOT_APPLICABLE",
+                "Сверка меток по гипотезе F08 недоступна для текущего результата диагностики",
+            )
+        inspection = self.storage.save_inspection(
+            conversation_id, data.vehicle_id, data.session_id,
+            data.hypothesis, data.result, data.note,
+        )
+        if data.result == "mismatch":
+            inspection.update({
+                "result_label": "метки не совпали",
+                "hypothesis_status": "осмотр подтверждает проверку регулировки раннего впрыска",
+                "next_action": "Можно рассмотреть регулировку только по применимой странице руководства.",
+            })
+        else:
+            inspection.update({
+                "result_label": "метки совпали",
+                "hypothesis_status": "гипотеза раннего впрыска из-за смещения меток не подтверждена",
+                "next_action": "Регулировку по этой гипотезе не назначать; причина F08 остаётся открытой.",
+            })
+        return inspection
+
+    def _require_timing_inspection(
+        self, diagnosis: dict[str, Any], operations: list[str],
+        expected_inspection_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        if diagnosis["ml"].get("anomaly_type") != "F08":
+            return None
+        if not any("регулир" in operation.lower() for operation in operations):
+            return None
+        vehicle_id = diagnosis["vehicle_id"]
+        session_id = diagnosis["session_id"]
+        inspection = self.storage.latest_inspection(vehicle_id, session_id, TIMING_HYPOTHESIS)
+        if not inspection:
+            raise ToolError(
+                "INSPECTION_REQUIRED",
+                "До заявки на регулировку зафиксируйте результат сверки меток: совпали или не совпали",
+            )
+        if expected_inspection_id and inspection["inspection_id"] != expected_inspection_id:
+            raise ToolError(
+                "INSPECTION_CHANGED",
+                "Результат осмотра изменился: подготовьте и подтвердите новый черновик",
+            )
+        if inspection["result"] != "mismatch":
+            raise ToolError(
+                "INSPECTION_HYPOTHESIS_REJECTED",
+                "Метки совпали: гипотеза смещения раннего впрыска не подтверждена. "
+                "Регулировка не назначается; причина F08 остаётся открытой",
+            )
+        return inspection
+
     async def draft_ticket(self, conversation_id: str, data: DraftInput) -> dict[str, Any]:
         diagnosis = await self.run_diagnosis(data.vehicle_id, data.session_id)
         gate = diagnosis["decision"]
@@ -198,6 +273,7 @@ class ToolManager:
             )
 
         ml = MLDiagnosis.model_validate(diagnosis["ml"])
+        inspection = self._require_timing_inspection(diagnosis, data.operations)
         urgency, reasons, _ = calculate_priority(ml)
         payload = TicketPayload(
             vehicle_id=data.vehicle_id, session_id=data.session_id,
@@ -209,6 +285,7 @@ class ToolManager:
             conversation_id, payload.model_dump(), reasons, self.settings.draft_ttl_minutes,
             warnings=gate.get("reason_codes", []),
             requires_warning_ack=bool(gate.get("requires_warning_ack")),
+            inspection_id=inspection["inspection_id"] if inspection else None,
         )
         return draft
 
@@ -237,6 +314,11 @@ class ToolManager:
         diagnosis = await self.run_diagnosis(ticket_data["vehicle_id"], ticket_data["session_id"])
         if not diagnosis["decision"]["can_create_ticket"]:
             raise ToolError("DRAFT_GATE_CHANGED", "Состояние диагностики изменилось: отправка запрещена")
+        inspection = draft.get("inspection")
+        self._require_timing_inspection(
+            diagnosis, ticket_data["operations"],
+            expected_inspection_id=inspection["inspection_id"] if inspection else None,
+        )
         payload = TicketPayload.model_validate(ticket_data)
         response = await self.toir.create_ticket(payload)
         self.storage.save_ticket(draft_id, response["ticket_id"], payload.model_dump())

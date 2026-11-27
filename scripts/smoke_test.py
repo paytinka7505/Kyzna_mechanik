@@ -42,7 +42,14 @@ def main():
     assert eligible, "No ticket-eligible anomaly found"
     assert failed, "No check_failed/bad scenario found"
 
-    vehicle_id, session, _ = eligible
+    vehicle_id, session, diagnosis = eligible
+    if diagnosis["ml"]["anomaly_type"] == "F08":
+        inspected = client.post("/api/inspections", json={
+            "vehicle_id": vehicle_id, "session_id": session,
+            "hypothesis": "F08_EARLY_INJECTION_TIMING", "result": "mismatch",
+            "conversation_id": f"c1-{run_id}",
+        })
+        inspected.raise_for_status()
     result = chat(client, vehicle_id, session, "Оформи заявку на дефектовку", f"c1-{run_id}")
     draft = next(c["data"] for c in result["cards"] if c["kind"] == "draft")
     assert draft["ticket"]["references"]

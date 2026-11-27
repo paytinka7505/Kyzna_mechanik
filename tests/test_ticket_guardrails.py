@@ -101,3 +101,51 @@ def test_engine_fault_mismatch_blocks_draft(settings, vehicles, storage, retriev
         assert not any(c["kind"] == "draft" for c in result["cards"])
         assert "не подходит двигателю" in result["reply"]
     asyncio.run(scenario())
+
+
+class TimingML(FakeML):
+    code = "F08"
+    title = "Дизельная топливоподача"
+    confidence = 0.86
+
+
+def test_f08_adjustment_requires_saved_mismatched_marks(settings, vehicles, storage, retriever):
+    async def scenario():
+        tools = manager(settings, vehicles, storage, retriever, TimingML())
+        agent = LocalAgent(tools)
+        blocked = await agent.handle("timing", "А002АА777", "S-02-01", "Оформи заявку")
+        assert not any(c["kind"] == "draft" for c in blocked["cards"])
+        assert "зафиксируйте результат сверки меток" in blocked["reply"]
+
+        inspected = await agent.handle("timing", "А002АА777", "S-02-01", "Метки не совпали")
+        inspection = next(c["data"] for c in inspected["cards"] if c["kind"] == "inspection")
+        assert inspection["result"] == "mismatch"
+
+        result = await agent.handle("timing", "А002АА777", "S-02-01", "Оформи заявку")
+        draft = next(c["data"] for c in result["cards"] if c["kind"] == "draft")
+        assert draft["inspection"]["inspection_id"] == inspection["inspection_id"]
+        persisted = storage.get_draft(draft["draft_id"])
+        assert persisted["inspection"]["result"] == "mismatch"
+        tools.confirm_ticket(draft["draft_id"])
+        ticket = await tools.submit_ticket(draft["draft_id"])
+        assert ticket["ticket_id"] == "TKT-0001"
+    asyncio.run(scenario())
+
+
+def test_f08_matching_marks_block_adjustment_and_leave_cause_open(
+    settings, vehicles, storage, retriever,
+):
+    async def scenario():
+        tools = manager(settings, vehicles, storage, retriever, TimingML())
+        agent = LocalAgent(tools)
+        inspected = await agent.handle("timing-match", "А002АА777", "S-02-01", "Метки совпали")
+        assert "причина F08 остаётся открытой" in inspected["reply"]
+
+        result = await agent.handle("timing-match", "А002АА777", "S-02-01", "Оформи заявку")
+        assert not any(c["kind"] == "draft" for c in result["cards"])
+        assert "Регулировка не назначается" in result["reply"]
+        saved = storage.latest_inspection(
+            "А002АА777", "S-02-01", "F08_EARLY_INJECTION_TIMING",
+        )
+        assert saved["result"] == "match"
+    asyncio.run(scenario())

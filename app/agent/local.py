@@ -45,6 +45,24 @@ class LocalAgent:
             cards.append({"kind": "history", "data": result["data"]})
             return self._result("История проверок и созданных заявок показана ниже.", cards, events)
 
+        if "метк" in text and any(word in text for word in ("совп", "сошл", "разошл")):
+            if not vehicle_id or not session_id:
+                return self._result("Выберите ТС и проверку перед фиксацией осмотра.", cards, events)
+            mismatch = any(word in text for word in ("не совп", "не сошл", "разошл"))
+            result = await call("record_inspection", {
+                "vehicle_id": vehicle_id, "session_id": session_id,
+                "hypothesis": "F08_EARLY_INJECTION_TIMING",
+                "result": "mismatch" if mismatch else "match",
+            })
+            if not result["ok"]:
+                return self._error(result, cards, events)
+            inspection = result["data"]
+            cards.append({"kind": "inspection", "data": inspection})
+            return self._result(
+                f"Осмотр сохранён: {inspection['result_label']}. "
+                f"{inspection['next_action']}", cards, events,
+            )
+
         if "диагност" in text or "получить результат" in text or "что с машиной" in text:
             if not vehicle_id or not session_id:
                 return self._result("Выберите ТС и проверку.", cards, events)

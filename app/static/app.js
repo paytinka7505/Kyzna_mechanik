@@ -43,6 +43,7 @@ function selectVehicle() {
 $('vehicleSelect').addEventListener('change', selectVehicle);
 $('diagnoseButton').addEventListener('click', () => send('Получить результат диагностики'));
 document.querySelectorAll('[data-command]').forEach(b => b.addEventListener('click', () => send(b.dataset.command)));
+document.querySelectorAll('[data-inspection]').forEach(b => b.addEventListener('click', () => recordInspection(b.dataset.inspection)));
 $('chatForm').addEventListener('submit', event => {event.preventDefault(); const text = $('messageInput').value.trim(); if (text) {$('messageInput').value = ''; send(text);}});
 
 async function send(message) {
@@ -60,8 +61,24 @@ async function send(message) {
   } catch (error) {loading.remove(); addMessage(`Ошибка: ${error.message}`);}
   finally {state.busy = false; $('diagnoseButton').disabled = false;}
 }
+async function recordInspection(result) {
+  if (state.busy || !state.vehicle) return;
+  state.busy = true; $('diagnoseButton').disabled = true;
+  addMessage(result === 'mismatch' ? 'Метки не совпали' : 'Метки совпали', 'user');
+  const loading = addMessage('Сохраняю результат осмотра…', 'loading');
+  try {
+    const inspection = await api('/api/inspections', {method: 'POST', body: JSON.stringify({
+      vehicle_id: state.vehicle.vehicle_id, session_id: $('sessionSelect').value,
+      hypothesis: 'F08_EARLY_INJECTION_TIMING', result, conversation_id: state.conversationId,
+    })});
+    loading.remove(); addMessage(`Осмотр сохранён: ${inspection.result_label}. ${inspection.next_action}`);
+    inspectionCard(inspection);
+  } catch (error) {loading.remove(); addMessage(`Ошибка: ${error.message}`);}
+  finally {state.busy = false; $('diagnoseButton').disabled = false;}
+}
 function renderCard(card) {
   if (card.kind === 'diagnosis') return diagnosisCard(card.data);
+  if (card.kind === 'inspection') return inspectionCard(card.data);
   if (card.kind === 'history') return historyCard(card.data);
   if (card.kind === 'draft') return draftCard(card.data);
   if (card.kind === 'fleet') return fleetSummary(card.data);
@@ -98,10 +115,16 @@ function historyCard(data) {
     <svg class="chart" viewBox="0 0 500 160" role="img" aria-label="График anomaly_score"><line x1="30" y1="135" x2="480" y2="135" stroke="#aab5ad"/><line x1="30" y1="25" x2="30" y2="135" stroke="#aab5ad"/><text x="4" y="30" font-size="11">1,0</text><text x="4" y="140" font-size="11">0,0</text><path d="${path}" fill="none" stroke="#176b45" stroke-width="3"/>${circles}</svg>
     <div class="reasons">Показаны только фактические проверки. Пропуски — нет результата. График не является прогнозом срока отказа.</div>${tickets}`);
 }
+function inspectionCard(d) {
+  addCard(`<h3>Результат осмотра сохранён</h3><strong>${esc(d.vehicle_id)} · ${esc(d.session_id)} · ${esc(d.result_label)}</strong><p>${esc(d.hypothesis_status)}</p><div class="reasons">${esc(d.next_action)}</div>`, d.result === 'mismatch' ? 'warning' : 'normal');
+}
 function draftCard(d) {
   const t = d.ticket;
   const operations = t.operations.map((op, i) => `<li><label><input type="checkbox" data-draft="${esc(d.draft_id)}" data-step="${i + 1}"> ${esc(op)}</label></li>`).join('');
   const refs = t.references.map(r => `${esc(r.manual)}, PDF стр. ${r.pdf_page}`).join('<br>');
+  const parts = t.spare_parts.length ? t.spare_parts.map(esc).join(', ') : 'Не требуются / не указаны';
+  const inspection = d.inspection
+    ? `<div class="reasons"><strong>Основание осмотра:</strong> ${d.inspection.result === 'mismatch' ? 'метки не совпали' : 'метки совпали'} · ${esc(d.inspection.inspection_id)}</div>` : '';
   const urgency = `<label class="urgency">Приоритет
     <select id="urgency-${esc(d.draft_id)}">
       ${['low','medium','high'].map(value => `<option value="${value}" ${t.urgency === value ? 'selected' : ''}>${value === 'low' ? 'low — проверка на следующей проверке' : value === 'medium' ? 'medium — дефектовка на ближайшем ТО' : 'high — дефектовка до выпуска в рейс'}</option>`).join('')}
@@ -110,8 +133,8 @@ function draftCard(d) {
     ? `<div class="warning-banner"><label><input type="checkbox" id="ack-${esc(d.draft_id)}"> Я ознакомлен с предупреждением о качестве записи и подтверждаю заявку сознательно</label></div>`
     : '';
   const card = addCard(`<h3>Проект заявки на ремонт · ${esc(d.draft_id)}</h3><strong>${esc(t.vehicle_id)} · ${esc(t.session_id)} · ${esc(t.anomaly_type)} · ${esc(t.urgency)}</strong><p>${esc(t.conclusion)}</p>
-    ${ack}${urgency}
-    <ol class="steps">${operations}</ol><div class="references">${refs}</div><details class="reasons"><summary>На чём основан приоритет</summary>${d.urgency_reasons.map(esc).join('<br>')}</details>
+    ${ack}${urgency}${inspection}
+    <ol class="steps">${operations}</ol><div class="references">${refs}</div><div class="references"><strong>Запчасти:</strong> ${parts}</div><details class="reasons"><summary>На чём основан приоритет</summary>${d.urgency_reasons.map(esc).join('<br>')}</details>
     <div class="draft-actions"><button class="primary" id="confirm-${esc(d.draft_id)}" ${d.requires_warning_ack ? 'disabled' : ''}>Подтвердить и отправить</button></div><div id="result-${esc(d.draft_id)}"></div>`);
   card.querySelectorAll('input[data-step]').forEach(box => box.addEventListener('change', () => api(`/api/drafts/${d.draft_id}/steps`, {method:'POST', body:JSON.stringify({step:Number(box.dataset.step),done:box.checked})}).catch(e => toast(e.message))));
   const ackBox = $(`ack-${d.draft_id}`);

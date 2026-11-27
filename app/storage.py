@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS drafts (
     confirmed_at TEXT,
     warning_acknowledged INTEGER NOT NULL DEFAULT 0,
     warning_reasons TEXT NOT NULL DEFAULT '[]',
-    requires_warning_ack INTEGER NOT NULL DEFAULT 0
+    requires_warning_ack INTEGER NOT NULL DEFAULT 0,
+    inspection_id TEXT
 );
 CREATE TABLE IF NOT EXISTS tickets (
     ticket_id TEXT NOT NULL,
@@ -51,6 +52,18 @@ CREATE TABLE IF NOT EXISTS repair_steps (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (draft_id, step_number)
 );
+CREATE TABLE IF NOT EXISTS inspections (
+    inspection_id TEXT PRIMARY KEY,
+    conversation_id TEXT,
+    vehicle_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    hypothesis TEXT NOT NULL,
+    result TEXT NOT NULL CHECK(result IN ('match', 'mismatch')),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS inspections_context
+ON inspections(vehicle_id, session_id, hypothesis, created_at);
 """
 
 
@@ -69,6 +82,7 @@ class Storage:
                 ("warning_acknowledged", "INTEGER NOT NULL DEFAULT 0"),
                 ("warning_reasons", "TEXT NOT NULL DEFAULT '[]'"),
                 ("requires_warning_ack", "INTEGER NOT NULL DEFAULT 0"),
+                ("inspection_id", "TEXT"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE drafts ADD COLUMN {name} {ddl}")
@@ -98,10 +112,64 @@ class Storage:
             ).fetchone()
         return json.loads(row["payload"]) if row else None
 
+    def save_inspection(
+        self, conversation_id: str | None, vehicle_id: str, session_id: str,
+        hypothesis: str, result: str, note: str = "",
+    ) -> dict[str, Any]:
+        inspection = {
+            "inspection_id": f"INS-{uuid.uuid4().hex[:10].upper()}",
+            "vehicle_id": vehicle_id,
+            "session_id": session_id,
+            "hypothesis": hypothesis,
+            "result": result,
+            "note": note.strip(),
+            "created_at": self._time(),
+        }
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO inspections(inspection_id,conversation_id,vehicle_id,session_id,"
+                "hypothesis,result,note,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    inspection["inspection_id"], conversation_id, vehicle_id, session_id,
+                    hypothesis, result, inspection["note"], inspection["created_at"],
+                ),
+            )
+        return inspection
+
+    def latest_inspection(
+        self, vehicle_id: str, session_id: str, hypothesis: str,
+    ) -> dict[str, Any] | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT * FROM inspections WHERE vehicle_id=? AND session_id=? AND hypothesis=? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (vehicle_id, session_id, hypothesis),
+            ).fetchone()
+        return self._inspection_row(row) if row else None
+
+    def inspection_by_id(self, inspection_id: str) -> dict[str, Any] | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT * FROM inspections WHERE inspection_id=?", (inspection_id,)
+            ).fetchone()
+        return self._inspection_row(row) if row else None
+
+    @staticmethod
+    def _inspection_row(row) -> dict[str, Any]:
+        return {
+            "inspection_id": row["inspection_id"],
+            "vehicle_id": row["vehicle_id"],
+            "session_id": row["session_id"],
+            "hypothesis": row["hypothesis"],
+            "result": row["result"],
+            "note": row["note"],
+            "created_at": row["created_at"],
+        }
+
     def create_draft(
         self, conversation_id: str, ticket: dict[str, Any], reasons: list[str],
         ttl_minutes: int, warnings: list[str] | None = None,
-        requires_warning_ack: bool = False,
+        requires_warning_ack: bool = False, inspection_id: str | None = None,
     ) -> dict[str, Any]:
         draft_id = f"DRF-{uuid.uuid4().hex[:10].upper()}"
         created = utcnow()
@@ -114,16 +182,17 @@ class Storage:
             "warning_reasons": warnings,
             "requires_warning_ack": requires_warning_ack,
             "warning_acknowledged": False,
+            "inspection": self.inspection_by_id(inspection_id) if inspection_id else None,
             "expires_at": (created + timedelta(minutes=ttl_minutes)).isoformat(),
         }
         with self.connect() as db:
             db.execute(
                 "INSERT INTO drafts(draft_id,conversation_id,state,payload,reasons,created_at,expires_at,"
-                "warning_acknowledged,warning_reasons,requires_warning_ack) "
-                "VALUES(?,?,?,?,?,?,?,0,?,?)",
+                "warning_acknowledged,warning_reasons,requires_warning_ack,inspection_id) "
+                "VALUES(?,?,?,?,?,?,?,0,?,?,?)",
                 (draft_id, conversation_id, "AWAITING_CONFIRMATION", json.dumps(ticket, ensure_ascii=False),
                  json.dumps(reasons, ensure_ascii=False), created.isoformat(), draft["expires_at"],
-                 json.dumps(warnings, ensure_ascii=False), int(requires_warning_ack)),
+                 json.dumps(warnings, ensure_ascii=False), int(requires_warning_ack), inspection_id),
             )
         return draft
 
@@ -144,6 +213,7 @@ class Storage:
             "warning_acknowledged": bool(row["warning_acknowledged"]),
             "warning_reasons": json.loads(row["warning_reasons"] or "[]"),
             "requires_warning_ack": bool(row["requires_warning_ack"]),
+            "inspection": self.inspection_by_id(row["inspection_id"]) if row["inspection_id"] else None,
         }
 
     def confirm_draft(
