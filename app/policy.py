@@ -4,6 +4,7 @@ from app.config import Settings
 from app.domain import MLDiagnosis
 
 
+DECISION_VERSION = "2026-11-28-warning-mismatch"
 SAFETY_CRITICAL = {"F02", "F03", "F06", "F07", "F10", "F14"}
 SEVERITY = {
     "F01": 2, "F02": 3, "F03": 3, "F04": 2, "F05": 2,

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.config import Settings
 from app.domain import MLDiagnosis, TicketPayload, ToolError
 from app.integrations.clients import MLClient, ToirClient
-from app.policy import calculate_priority, decide
+from app.policy import DECISION_VERSION, calculate_priority, decide
 from app.rag.retriever import ManualRetriever
 from app.storage import Storage, utcnow
 from app.tickets import has_repair_action
@@ -82,7 +82,7 @@ class ToolManager:
         self.vehicles.validate_session(vehicle_id, session_id)
         if not force_refresh:
             cached = self.storage.get_diagnosis(vehicle_id, session_id)
-            if cached:
+            if cached and cached.get("decision_version") == DECISION_VERSION:
                 return cached
         vehicle = self.vehicles.get(vehicle_id)
         ml = await self.ml.diagnose(vehicle_id, session_id)
@@ -90,7 +90,7 @@ class ToolManager:
         result = {
             "vehicle_id": vehicle_id, "session_id": session_id,
             "engine_model": vehicle["engine_model"], "ml": ml.model_dump(),
-            "decision": decision,
+            "decision": decision, "decision_version": DECISION_VERSION,
         }
         self.storage.save_diagnosis(result)
         return result
