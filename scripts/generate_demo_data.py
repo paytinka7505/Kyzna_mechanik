@@ -45,8 +45,8 @@ def scenario(vehicle_index: int, session_index: int):
     return scenarios[(vehicle_index + session_index) % len(scenarios)]
 
 
-def main():
-    out = Path("data/demo")
+def main(out_dir: Path | str = "data/demo"):
+    out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     vehicles = []
     for i, (make, model, engine) in enumerate(fleet_specs()):

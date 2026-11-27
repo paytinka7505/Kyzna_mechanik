@@ -2,8 +2,16 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 from app.domain import MLDiagnosis
 from app.vehicle_store import VehicleStore
+
+
+pytestmark = pytest.mark.skipif(
+    not Path("data/official/vehicles.json").exists(),
+    reason="official task materials are not stored in the public repository",
+)
 
 
 def test_official_fleet_contract():

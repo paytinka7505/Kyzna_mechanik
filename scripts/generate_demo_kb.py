@@ -5,8 +5,8 @@ from pathlib import Path
 from app.rag.engine_map import GROUP_ENGINES, GROUP_MANUALS
 
 
-def main():
-    out = Path("data/demo_kb/chunks.jsonl")
+def main(out_file: Path | str = "data/demo_kb/chunks.jsonl"):
+    out = Path(out_file)
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for group, engines in GROUP_ENGINES.items():
@@ -17,7 +17,7 @@ def main():
                 **common, "chunk_id": f"demo:{group}:turbo", "document": manual,
                 "pdf_page": 41, "section": "ДЕМО → Осмотр турбокомпрессора",
                 "source_kind": "verified_procedure",
-                "text": "СИНТЕТИЧЕСКИЙ УЧЕБНЫЙ ФРАГМЕНТ, НЕ РЕМОНТНЫЙ НОРМАТИВ. Осмотр турбокомпрессора: 1. Заглушить двигатель и дать узлу остыть. 2. Осмотреть воздушные и масляные соединения на следы подтекания. 3. Проверить крепление шлангов и корпуса по внешнему осмотру. 4. Зафиксировать найденные повреждения и передать результат специалисту.",
+                "text": "СИНТЕТИЧЕСКИЙ УЧЕБНЫЙ ФРАГМЕНТ, НЕ РЕМОНТНЫЙ НОРМАТИВ. Обслуживание турбокомпрессора: 1. Заглушить двигатель и дать узлу остыть. 2. Осмотреть воздушные и масляные соединения на следы подтекания. 3. Проверить крепление шлангов и корпуса по внешнему осмотру. 4. При обнаружении повреждения заменить повреждённый шланг или уплотнение. 5. Зафиксировать результат и передать его специалисту.",
             },
             {
                 **common, "chunk_id": f"demo:{group}:valves", "document": manual,
