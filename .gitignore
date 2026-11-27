@@ -35,3 +35,6 @@ htmlcov/
 
 # Local-only compose overrides (paths, project name, mock URLs).
 docker-compose.override.yml
+
+# Local audit notes (not part of the submitted public repository).
+/PROJECT_ANALYSIS/
