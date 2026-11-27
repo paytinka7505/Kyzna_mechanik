@@ -1,7 +1,7 @@
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -12,6 +12,7 @@ from app.agent.loop import AgentOrchestrator
 from app.config import Settings, get_settings
 from app.domain import ToolError
 from app.integrations.clients import MLClient, ToirClient
+from app.integrations.speech import SpeechToTextClient
 from app.rag.retriever import ManualRetriever
 from app.storage import Storage
 from app.tools.manager import InspectionInput, ToolManager
@@ -24,6 +25,7 @@ class ChatRequest(BaseModel):
     vehicle_id: str | None = None
     session_id: str | None = None
     detail_mode: str = "brief"
+    language: Literal["ru", "en", "hi"] = "ru"
 
 
 class InspectionRequest(InspectionInput):
@@ -93,7 +95,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "demo_kb": request.app.state.retriever.demo_mode,
             "confidence_threshold": settings.confidence_confident_min,
             "hypothesis_threshold": settings.confidence_hypothesis_min,
+            "speech_enabled": bool(
+                settings.stt_model
+                and settings.llm_api_key
+                and settings.llm_api_key != "replace_me"
+            ),
         }
+
+    @app.post("/api/transcribe")
+    async def transcribe(request: Request, language: Literal["ru", "en", "hi"] = "ru"):
+        audio = await request.body()
+        client = SpeechToTextClient(settings)
+        text = await client.transcribe(
+            audio,
+            request.headers.get("x-audio-filename", "voice.webm"),
+            request.headers.get("content-type", "application/octet-stream"),
+            language,
+        )
+        return {"text": text, "language": language}
 
     @app.get("/api/vehicles")
     def vehicles(request: Request):
@@ -112,7 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conversation_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
         result = await request.app.state.agent.handle(
             conversation_id, payload.vehicle_id, payload.session_id,
-            payload.message, payload.detail_mode,
+            payload.message, payload.detail_mode, payload.language,
         )
         result["conversation_id"] = conversation_id
         request.app.state.storage.audit("chat_response", {

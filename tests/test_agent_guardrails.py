@@ -16,6 +16,7 @@ class FakeResponse:
 
 class FakeAsyncClient:
     content = ""
+    last_payload = None
 
     def __init__(self, *args, **kwargs):
         pass
@@ -27,6 +28,7 @@ class FakeAsyncClient:
         return None
 
     async def post(self, *args, **kwargs):
+        type(self).last_payload = kwargs["json"]
         return FakeResponse(self.content)
 
 
@@ -73,3 +75,25 @@ def test_citation_requires_exact_document_and_page_pair():
         "Источник: Чужое руководство, PDF стр. 31", evidence,
     )
     assert not AgentOrchestrator._validate_citations("PDF стр. 31", evidence)
+    assert AgentOrchestrator._validate_citations(
+        "Source: Правильное руководство, PDF page 31", evidence,
+    )
+
+
+def test_llm_receives_selected_interface_language(
+    monkeypatch, settings, vehicles, storage, retriever,
+):
+    settings.agent_mode = "llm"
+    settings.llm_api_key = "test-key"
+    monkeypatch.setattr(FakeAsyncClient, "content", "Hello! How can I help?")
+    monkeypatch.setattr("app.agent.loop.httpx.AsyncClient", FakeAsyncClient)
+    agent = AgentOrchestrator(settings, ToolManager(settings, vehicles, storage, retriever))
+
+    async def scenario():
+        return await agent.handle("english", None, None, "Hello", language="en")
+
+    result = asyncio.run(scenario())
+    context = FakeAsyncClient.last_payload["messages"][1]["content"]
+    assert "English (en)" in context
+    assert "обязательный язык всего ответа" in context
+    assert result["reply"] == "Hello! How can I help?"

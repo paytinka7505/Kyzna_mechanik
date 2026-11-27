@@ -4,6 +4,7 @@ from typing import Any
 
 import httpx
 
+from app.agent.i18n import LANGUAGE_NAMES, message as localized_message, safe_diagnosis_text
 from app.agent.local import LocalAgent
 from app.agent.prompts import SYSTEM_PROMPT
 from app.config import Settings
@@ -20,7 +21,7 @@ class AgentOrchestrator:
 
     async def handle(
         self, conversation_id: str, vehicle_id: str | None, session_id: str | None,
-        message: str, detail_mode: str = "brief",
+        message: str, detail_mode: str = "brief", language: str = "ru",
     ) -> dict[str, Any]:
         if self.settings.agent_mode == "local":
             return await self.local.handle(
@@ -28,15 +29,22 @@ class AgentOrchestrator:
             )
         if not self.settings.llm_api_key or self.settings.llm_api_key == "replace_me":
             return {
-                "reply": "LLM_API_KEY не настроен. Для локальной демонстрации используйте AGENT_MODE=local.",
+                "reply": localized_message("llm_key_missing", language),
                 "cards": [], "tool_events": [], "planner": "llm-error",
             }
-        return await self._llm_loop(conversation_id, vehicle_id, session_id, message, detail_mode)
+        return await self._llm_loop(
+            conversation_id, vehicle_id, session_id, message, detail_mode, language
+        )
 
-    async def _llm_loop(self, conversation_id, vehicle_id, session_id, message, detail_mode):
+    async def _llm_loop(
+        self, conversation_id, vehicle_id, session_id, message, detail_mode, language="ru"
+    ):
         context = (
             f"Серверный контекст: vehicle_id={vehicle_id}, session_id={session_id}. "
-            "Если engine нужен инструменту, сначала получи карточку ТС. Режим ответа: " + detail_mode
+            "Если engine нужен инструменту, сначала получи карточку ТС. Режим ответа: "
+            f"{detail_mode}. Язык интерфейса и обязательный язык всего ответа: "
+            f"{LANGUAGE_NAMES.get(language, LANGUAGE_NAMES['en'])} ({language}). "
+            "Не используй внутренние коды решений."
         )
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -65,40 +73,30 @@ class AgentOrchestrator:
                 assistant = data["choices"][0]["message"]
             except (httpx.HTTPError, KeyError, IndexError, ValueError, ToolError) as exc:
                 return {
-                    "reply": f"LLM временно недоступна: {exc}. Повторите запрос; заявка не отправлялась.",
+                    "reply": localized_message("llm_unavailable", language, error=exc),
                     "cards": cards, "tool_events": events, "planner": "llm-error",
                 }
             messages.append(assistant)
             calls = assistant.get("tool_calls") or []
             if not calls:
-                reply = assistant.get("content") or "Нет ответа модели."
+                reply = assistant.get("content") or localized_message("no_answer", language)
                 if hard_safe_reply:
                     reply = hard_safe_reply
                 elif not evidence and not self._allows_reply_without_manual(message, events):
-                    reply = (
-                        "Подтверждённый фрагмент руководства не получен, поэтому технический "
-                        "ответ модели не показан. Уточните вопрос для повторного поиска или "
-                        "выполните дефектовку. Нормативы другого двигателя не применяются."
-                    )
+                    reply = localized_message("no_evidence", language)
                 elif evidence:
                     valid = self._validate_citations(reply, evidence)
                     if not valid:
-                        reply = (
-                            "Ответ модели не прошёл проверку ссылок, поэтому не показан. "
-                            "Повторите вопрос или используйте найденные источники:\n" + self._sources(evidence)
-                        )
+                        reply = localized_message("invalid_citations", language) + self._sources(evidence, language)
                     else:
                         try:
                             self.tools.retriever.verify_operations(
                                 conversation_id, [c["chunk_id"] for c in evidence], [reply]
                             )
                         except ToolError:
-                            reply = (
-                                "В ответе обнаружено неподтверждённое число. Текст скрыт. "
-                                "Проверенные источники:\n" + self._sources(evidence)
-                            )
+                            reply = localized_message("unverified_number", language) + self._sources(evidence, language)
                         else:
-                            reply += "\n\n" + self._sources(evidence)
+                            reply += "\n\n" + self._sources(evidence, language)
                 return {"reply": reply, "cards": cards, "tool_events": events, "planner": "llm"}
             if len(events) + len(calls) > self.settings.max_tool_calls_per_action:
                 break
@@ -118,7 +116,7 @@ class AgentOrchestrator:
                             "RECORDING_FAILED", "DATA_INCONSISTENT", "MODEL_DATA_MISMATCH",
                             "UNCERTAIN", "INSUFFICIENT_CONFIDENCE",
                         }:
-                            hard_safe_reply = LocalAgent.diagnosis_text(result["data"])
+                            hard_safe_reply = safe_diagnosis_text(result["data"], language)
                     elif name == "search_manual":
                         evidence.extend(result["data"]["chunks"])
                     elif name == "record_inspection":
@@ -136,7 +134,7 @@ class AgentOrchestrator:
                     "content": json.dumps(result, ensure_ascii=False),
                 })
         return {
-            "reply": "Превышен безопасный лимит шагов агента. Уточните команду; автоматическая отправка заявки не выполнялась.",
+            "reply": localized_message("limited", language),
             "cards": cards, "tool_events": events, "planner": "llm-limited",
         }
 
@@ -144,7 +142,8 @@ class AgentOrchestrator:
     def _allows_reply_without_manual(message: str, events: list[dict]) -> bool:
         service_messages = {
             "привет", "здравствуйте", "добрый день", "спасибо", "благодарю",
-            "помощь", "help", "что ты умеешь", "кто ты",
+            "помощь", "help", "hello", "hi", "что ты умеешь", "кто ты",
+            "नमस्ते", "धन्यवाद",
         }
         normalized = re.sub(r"[\s!?.]+", " ", message.lower()).strip()
         if normalized in service_messages:
@@ -158,10 +157,12 @@ class AgentOrchestrator:
     @staticmethod
     def _validate_citations(reply: str, evidence: list[dict]) -> bool:
         citations = list(re.finditer(
-            r"(?P<manual>[^;\n]+?),\s*PDF\s+стр\.?\s*(?P<page>\d+)",
+            r"(?P<manual>[^;\n]+?),\s*PDF\s+(?:стр\.?|page|पृष्ठ)\s*(?P<page>\d+)",
             reply, flags=re.IGNORECASE,
         ))
-        all_pages = re.findall(r"PDF\s+стр\.?\s*(\d+)", reply, flags=re.IGNORECASE)
+        all_pages = re.findall(
+            r"PDF\s+(?:стр\.?|page|पृष्ठ)\s*(\d+)", reply, flags=re.IGNORECASE
+        )
         if len(citations) != len(all_pages):
             return False
         allowed = {(str(c["manual"]).strip(), str(c["pdf_page"])) for c in evidence}
@@ -170,7 +171,7 @@ class AgentOrchestrator:
             found = True
             manual = citation.group("manual").strip()
             manual = re.sub(
-                r"^(?:источник(?:ы)?|документ)\s*:\s*", "", manual,
+                r"^(?:источник(?:ы)?|документ|source|स्रोत)\s*:\s*", "", manual,
                 flags=re.IGNORECASE,
             ).strip()
             if (manual, citation.group("page")) not in allowed:
@@ -178,6 +179,12 @@ class AgentOrchestrator:
         return found
 
     @staticmethod
-    def _sources(evidence: list[dict]) -> str:
+    def _sources(evidence: list[dict], language: str = "ru") -> str:
         unique = {(c["manual"], c["pdf_page"]) for c in evidence}
-        return "Источники: " + "; ".join(f"{m}, PDF стр. {p}" for m, p in sorted(unique))
+        labels = {
+            "ru": ("Источники", "PDF стр."),
+            "en": ("Sources", "PDF page"),
+            "hi": ("स्रोत", "PDF पृष्ठ"),
+        }
+        title, page = labels.get(language, labels["en"])
+        return title + ": " + "; ".join(f"{m}, {page} {p}" for m, p in sorted(unique))

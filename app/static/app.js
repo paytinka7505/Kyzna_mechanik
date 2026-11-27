@@ -1,13 +1,144 @@
-const state = {vehicles: [], vehicle: null, conversationId: localStorage.getItem('dm-conversation') || null, busy: false};
+const state = {
+  vehicles: [], vehicle: null, config: null,
+  conversationId: localStorage.getItem('dm-conversation') || null,
+  lang: localStorage.getItem('dm-language') || 'ru',
+  busy: false, fleetData: null, fleetSort: 'quarantine',
+  recorder: null, stream: null, recording: false, transcribing: false,
+  recordChunks: [], recordTimer: null, toastTimer: null,
+};
 const $ = id => document.getElementById(id);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const fmt = value => value === null || value === undefined ? '—' : Number(value).toFixed(2);
 
-function toast(text) { $('toast').textContent = text; $('toast').hidden = false; setTimeout(() => $('toast').hidden = true, 4500); }
+function t(key) {
+  return (DM_I18N[state.lang] && DM_I18N[state.lang][key]) || DM_I18N.ru[key] || key;
+}
+function localizedTerm(value) {
+  const raw = String(value ?? '—');
+  const translations = DM_TERM_TRANSLATIONS[state.lang] || DM_TERM_TRANSLATIONS.en;
+  const translated = translations[raw] ?? translations[raw.toLowerCase()] ?? translations[raw.toUpperCase()];
+  return translated ? `${raw} (${translated})` : raw;
+}
+function localizeTechnicalTerms(text) {
+  const translations = DM_TERM_TRANSLATIONS[state.lang] || DM_TERM_TRANSLATIONS.en;
+  const terms = Object.keys(translations).sort((a, b) => b.length - a.length).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!terms.length) return text;
+  return text.replace(new RegExp(`\\b(${terms.join('|')})\\b`, 'g'), match => localizedTerm(match));
+}
+function sanitizeReply(text) {
+  return String(text || '').split('\n').map(line => {
+    if (/NO_ACOUSTIC_ANOMALY/i.test(line)) {
+      const marker = line.match(/^\s*(?:[-*+]|\d+\.)\s*/)?.[0] || '';
+      return marker + t('normalTicketNotNeeded');
+    }
+    if (/can_create_ticket|decision\.state|RECORDING_GATE_BLOCKED/i.test(line)) {
+      const marker = line.match(/^\s*(?:[-*+]|\d+\.)\s*/)?.[0] || '';
+      return marker + t('ticketPolicyHidden');
+    }
+    return line;
+  }).join('\n');
+}
+
+function inlineMarkdown(value) {
+  return esc(value)
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+}
+function tableCells(line) {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map(cell => cell.trim());
+}
+function isTableSeparator(line) {
+  if (!line || !line.includes('-')) return false;
+  const cells = tableCells(line);
+  return cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell.replace(/\s/g, '')));
+}
+function isListLine(line) { return /^\s*(?:[-*+]|\d+\.)\s+/.test(line); }
+function isSpecialBlock(lines, index) {
+  const line = lines[index] || '';
+  return /^\s*```/.test(line) || /^\s{0,3}#{1,4}\s+/.test(line)
+    || /^\s*>/.test(line) || isListLine(line)
+    || (line.includes('|') && isTableSeparator(lines[index + 1]));
+}
+function markdownToHtml(source) {
+  const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
+  const html = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i += 1; continue; }
+    if (/^\s*```/.test(line)) {
+      const language = line.trim().slice(3);
+      const code = [];
+      i += 1;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { code.push(lines[i]); i += 1; }
+      i += 1;
+      html.push(`<pre${language ? ` data-language="${esc(language)}"` : ''}><code>${esc(code.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if (line.includes('|') && isTableSeparator(lines[i + 1])) {
+      const headers = tableCells(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim()) {
+        rows.push(tableCells(lines[i])); i += 1;
+      }
+      const head = headers.map(cell => `<th scope="col">${inlineMarkdown(cell)}</th>`).join('');
+      const body = rows.map(row => `<tr>${headers.map((_, column) => `<td>${inlineMarkdown(row[column] || '—')}</td>`).join('')}</tr>`).join('');
+      html.push(`<div class="md-table-wrap"><table class="md-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`);
+      continue;
+    }
+    const heading = line.match(/^\s{0,3}(#{1,4})\s+(.+)$/);
+    if (heading) {
+      const level = heading[1].length;
+      html.push(`<h${level}>${inlineMarkdown(heading[2])}</h${level}>`);
+      i += 1; continue;
+    }
+    if (isListLine(line)) {
+      const ordered = /^\s*\d+\./.test(line);
+      const tag = ordered ? 'ol' : 'ul';
+      const items = [];
+      while (i < lines.length && isListLine(lines[i]) && /^\s*\d+\./.test(lines[i]) === ordered) {
+        items.push(lines[i].replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')); i += 1;
+      }
+      html.push(`<${tag}>${items.map(item => `<li>${inlineMarkdown(item)}</li>`).join('')}</${tag}>`);
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const quotes = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        quotes.push(lines[i].replace(/^\s*>\s?/, '')); i += 1;
+      }
+      html.push(`<blockquote>${quotes.map(inlineMarkdown).join('<br>')}</blockquote>`);
+      continue;
+    }
+    const paragraph = [line];
+    i += 1;
+    while (i < lines.length && lines[i].trim() && !isSpecialBlock(lines, i)) {
+      paragraph.push(lines[i]); i += 1;
+    }
+    html.push(`<p>${paragraph.map(inlineMarkdown).join('<br>')}</p>`);
+  }
+  return html.join('');
+}
+
+function toast(text) {
+  clearTimeout(state.toastTimer);
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  state.toastTimer = setTimeout(() => { $('toast').hidden = true; }, 5000);
+}
 async function api(path, options = {}) {
-  const response = await fetch(path, {headers: {'Content-Type': 'application/json'}, ...options});
+  const headers = {...(options.headers || {})};
+  if (options.body && !(options.body instanceof FormData) && !(options.body instanceof Blob) && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const response = await fetch(path, {...options, headers});
+  const raw = await response.text();
   let data;
-  try { data = await response.json(); } catch { data = {detail: await response.text()}; }
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = {detail: raw}; }
   if (!response.ok) {
     const detail = data.detail;
     const message = typeof detail === 'object' ? (detail.message || JSON.stringify(detail)) : (detail || `HTTP ${response.status}`);
@@ -15,66 +146,131 @@ async function api(path, options = {}) {
   }
   return data;
 }
-function addMessage(text, role = 'assistant') {
-  const div = document.createElement('div'); div.className = `message ${role}`; div.textContent = text;
-  $('chat').appendChild(div); div.scrollIntoView({behavior: 'smooth', block: 'end'}); return div;
+function addMessage(text, role = 'assistant', plain = false) {
+  const div = document.createElement('div');
+  div.className = `message ${role}${role === 'assistant' ? ' markdown' : ''}`;
+  if (role === 'assistant' && !plain) {
+    div.innerHTML = markdownToHtml(localizeTechnicalTerms(sanitizeReply(text)));
+  } else {
+    div.textContent = text;
+  }
+  $('chat').appendChild(div);
+  div.scrollIntoView({behavior: 'smooth', block: 'end'});
+  return div;
 }
 function addCard(html, className = '') {
-  const div = document.createElement('section'); div.className = `card ${className}`; div.innerHTML = html;
-  $('chat').appendChild(div); return div;
+  const div = document.createElement('section');
+  div.className = `card ${className}`;
+  div.innerHTML = html;
+  $('chat').appendChild(div);
+  return div;
+}
+function pdfPageLabel() {
+  return {ru: 'PDF стр.', en: 'PDF page', hi: 'PDF पृष्ठ'}[state.lang] || 'PDF page';
+}
+function setBusy(value) {
+  state.busy = value;
+  $('diagnoseButton').disabled = value;
+}
+
+function applyLanguage() {
+  if (!DM_I18N[state.lang]) state.lang = 'ru';
+  localStorage.setItem('dm-language', state.lang);
+  document.documentElement.lang = state.lang;
+  document.title = t('appName');
+  $('languageSelect').value = state.lang;
+  $('languageSelect').setAttribute('aria-label', t('interfaceLanguage'));
+  $('vehicleSelect').setAttribute('aria-label', t('vehicle'));
+  $('sessionSelect').setAttribute('aria-label', t('diagnosisNumber'));
+  document.querySelector('.agent-status').setAttribute('aria-label', t('agentMode'));
+  document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(element => { element.placeholder = t(element.dataset.i18nPlaceholder); });
+  $('detailMode').title = t('detailMode');
+  $('detailMode').setAttribute('aria-label', t('detailMode'));
+  $('messageInput').setAttribute('aria-label', t('questionPlaceholder'));
+  $('voiceButton').title = state.recording ? t('stopRecording') : t('voiceInput');
+  $('voiceButton').setAttribute('aria-label', state.recording ? t('stopRecording') : t('voiceInput'));
+  document.querySelector('.send').title = t('send');
+  document.querySelector('.send').setAttribute('aria-label', t('send'));
+  if (state.config) updateAgentBadge();
+  if (state.vehicle) selectVehicle();
+  if (state.fleetData && !$('fleetView').hidden) fleetSummary(state.fleetData, true);
+}
+function updateAgentBadge() {
+  $('modeBadge').textContent = state.config.agent_mode === 'local' ? t('localPlanner') : 'LLM agent';
+  $('demoBadge').hidden = !state.config.demo_kb;
 }
 
 async function init() {
+  applyLanguage();
   try {
     const [config, data] = await Promise.all([api('/api/config'), api('/api/vehicles')]);
-    $('modeBadge').textContent = `${config.agent_mode === 'local' ? 'Локальный демо-планировщик' : 'LLM agent'}${config.demo_kb ? ' · СИНТЕТИЧЕСКАЯ KB' : ''}`;
+    state.config = config;
+    updateAgentBadge();
     state.vehicles = data.vehicles;
     $('vehicleSelect').innerHTML = state.vehicles.map(v => `<option value="${esc(v.vehicle_id)}">${esc(v.vehicle_id)} · ${esc(v.make)} ${esc(v.model)}</option>`).join('');
     if (state.vehicles.length > 1) $('vehicleSelect').selectedIndex = 1;
     selectVehicle();
-  } catch (error) { toast(`Ошибка запуска: ${error.message}`); }
+  } catch (error) { toast(`${t('startError')}: ${error.message}`); }
 }
 function selectVehicle() {
+  const previousSession = $('sessionSelect').value;
   state.vehicle = state.vehicles[$('vehicleSelect').selectedIndex];
   if (!state.vehicle) return;
-  $('vehicleMeta').textContent = `${state.vehicle.make} ${state.vehicle.model} · двигатель ${state.vehicle.engine_model}`;
+  $('vehicleMeta').textContent = `${state.vehicle.make} ${state.vehicle.model} · ${t('engine')} ${state.vehicle.engine_model}`;
   $('sessionSelect').innerHTML = [...state.vehicle.sessions].reverse().map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  if (state.vehicle.sessions.includes(previousSession)) $('sessionSelect').value = previousSession;
 }
-$('vehicleSelect').addEventListener('change', selectVehicle);
-$('diagnoseButton').addEventListener('click', () => send('Получить результат диагностики'));
-document.querySelectorAll('[data-command]').forEach(b => b.addEventListener('click', () => send(b.dataset.command)));
-document.querySelectorAll('[data-inspection]').forEach(b => b.addEventListener('click', () => recordInspection(b.dataset.inspection)));
-$('chatForm').addEventListener('submit', event => {event.preventDefault(); const text = $('messageInput').value.trim(); if (text) {$('messageInput').value = ''; send(text);}});
 
-async function send(message) {
+$('languageSelect').addEventListener('change', event => { state.lang = event.target.value; applyLanguage(); });
+$('vehicleSelect').addEventListener('change', selectVehicle);
+$('diagnoseButton').addEventListener('click', () => send('Получить результат диагностики', t('runDiagnosis')));
+document.querySelectorAll('[data-command]').forEach(button => button.addEventListener('click', () => send(button.dataset.command, button.textContent)));
+document.querySelectorAll('[data-inspection]').forEach(button => button.addEventListener('click', () => recordInspection(button.dataset.inspection)));
+$('chatForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const text = $('messageInput').value.trim();
+  if (text) { $('messageInput').value = ''; send(text); }
+});
+
+async function send(message, displayMessage = message) {
   if (state.busy || !state.vehicle) return;
-  state.busy = true; $('diagnoseButton').disabled = true;
-  addMessage(message, 'user'); const loading = addMessage('Выполняю…', 'loading');
+  setBusy(true);
+  addMessage(displayMessage, 'user');
+  const loading = addMessage(t('working'), 'loading', true);
   try {
     const result = await api('/api/chat', {method: 'POST', body: JSON.stringify({
       message, conversation_id: state.conversationId, vehicle_id: state.vehicle.vehicle_id,
-      session_id: $('sessionSelect').value, detail_mode: $('detailMode').value,
+      session_id: $('sessionSelect').value, detail_mode: $('detailMode').value, language: state.lang,
     })});
-    state.conversationId = result.conversation_id; localStorage.setItem('dm-conversation', state.conversationId);
-    loading.remove(); addMessage(result.reply);
+    state.conversationId = result.conversation_id;
+    localStorage.setItem('dm-conversation', state.conversationId);
+    loading.remove();
+    addMessage(result.reply);
     for (const card of result.cards || []) renderCard(card);
-  } catch (error) {loading.remove(); addMessage(`Ошибка: ${error.message}`);}
-  finally {state.busy = false; $('diagnoseButton').disabled = false;}
+  } catch (error) {
+    loading.remove();
+    addMessage(`${t('error')}: ${error.message}`, 'assistant', true);
+  } finally { setBusy(false); }
 }
 async function recordInspection(result) {
   if (state.busy || !state.vehicle) return;
-  state.busy = true; $('diagnoseButton').disabled = true;
-  addMessage(result === 'mismatch' ? 'Метки не совпали' : 'Метки совпали', 'user');
-  const loading = addMessage('Сохраняю результат осмотра…', 'loading');
+  setBusy(true);
+  addMessage(t(result === 'mismatch' ? 'marksMismatch' : 'marksMatch'), 'user');
+  const loading = addMessage(t('savingInspection'), 'loading', true);
   try {
     const inspection = await api('/api/inspections', {method: 'POST', body: JSON.stringify({
       vehicle_id: state.vehicle.vehicle_id, session_id: $('sessionSelect').value,
       hypothesis: 'F08_EARLY_INJECTION_TIMING', result, conversation_id: state.conversationId,
     })});
-    loading.remove(); addMessage(`Осмотр сохранён: ${inspection.result_label}. ${inspection.next_action}`);
+    loading.remove();
+    const nextAction = t(result === 'mismatch' ? 'inspectionMismatchNext' : 'inspectionMatchNext');
+    addMessage(`${t('inspectionSaved')}: ${t(result === 'mismatch' ? 'marksMismatch' : 'marksMatch')}. ${nextAction}`);
     inspectionCard(inspection);
-  } catch (error) {loading.remove(); addMessage(`Ошибка: ${error.message}`);}
-  finally {state.busy = false; $('diagnoseButton').disabled = false;}
+  } catch (error) {
+    loading.remove();
+    addMessage(`${t('error')}: ${error.message}`, 'assistant', true);
+  } finally { setBusy(false); }
 }
 function renderCard(card) {
   if (card.kind === 'diagnosis') return diagnosisCard(card.data);
@@ -85,102 +281,227 @@ function renderCard(card) {
   if (card.kind === 'ticket') return ticketCard(card.data);
 }
 function diagnosisCard(d) {
-  const ml = d.ml, decision = d.decision;
-  const state = decision.state;
-  const cls = state === 'NORMAL' ? 'normal'
-    : ['PROBABLE_ANOMALY', 'WARNING_ANOMALY'].includes(state) ? 'anomaly'
-    : ['RECORDING_FAILED', 'MODEL_DATA_MISMATCH', 'DATA_INCONSISTENT'].includes(state) ? 'failed' : 'warning';
-  const title = state === 'NORMAL' ? 'Отклонений в этой записи не обнаружено'
-    : state === 'PROBABLE_ANOMALY' ? `Требуется проверка: ${ml.anomaly_title}`
-    : state === 'WARNING_ANOMALY' ? `Требуется проверка с предупреждением: ${ml.anomaly_title}`
-    : state === 'MODEL_DATA_MISMATCH' ? 'Ошибка модели: тип неисправности не подходит двигателю'
-    : ['RECORDING_FAILED', 'DATA_INCONSISTENT'].includes(state) ? 'Состояние двигателя не оценено'
-    : 'Дефект уверенно не установлен';
-  const mismatch = decision.engine_fault_mismatch;
-  const details = mismatch ? `<div class="warning-banner">${esc(mismatch.message)} Нормативы другого двигателя не применяются. Повторите проверку или проведите дефектовку; заявка не создаётся.</div>` : '';
-  const warning = state === 'WARNING_ANOMALY'
-    ? `<div class="warning-banner">Запись с предупреждением. Заявка возможна только после явного подтверждения механика.</div>` : '';
+  const ml = d.ml;
+  const decisionState = d.decision.state;
+  const cls = decisionState === 'NORMAL' ? 'normal'
+    : ['PROBABLE_ANOMALY', 'WARNING_ANOMALY'].includes(decisionState) ? 'anomaly'
+    : ['RECORDING_FAILED', 'MODEL_DATA_MISMATCH', 'DATA_INCONSISTENT'].includes(decisionState) ? 'failed' : 'warning';
+  const title = decisionState === 'NORMAL' ? t('normalTitle')
+    : decisionState === 'PROBABLE_ANOMALY' ? `${t('probableTitle')}: ${ml.anomaly_title}`
+    : decisionState === 'WARNING_ANOMALY' ? `${t('warningTitle')}: ${ml.anomaly_title}`
+    : decisionState === 'MODEL_DATA_MISMATCH' ? t('mismatchTitle')
+    : ['RECORDING_FAILED', 'DATA_INCONSISTENT'].includes(decisionState) ? t('failedTitle') : t('uncertainTitle');
+  const mismatch = d.decision.engine_fault_mismatch;
+  const details = mismatch ? `<div class="warning-banner">${esc(mismatch.message)} ${esc(t('mismatchDetails'))}</div>` : '';
+  const warning = decisionState === 'WARNING_ANOMALY' ? `<div class="warning-banner">${esc(t('warningBanner'))}</div>` : '';
   addCard(`<h2>${esc(title)}</h2><div>${esc(d.vehicle_id)} · ${esc(d.session_id)} · ${esc(d.engine_model)}</div>
-    <div class="metrics"><div class="metric">score<strong>${fmt(ml.anomaly_score)}</strong></div><div class="metric">confidence<strong>${fmt(ml.confidence)}</strong></div><div class="metric">запись<strong>${esc(ml.signal_quality)}</strong></div></div>
-    ${details}${warning}
-    <div class="reasons">Вердикт ML — вероятное отклонение, не окончательный диагноз. Решение о выпуске в рейс принимает специалист.</div>`, cls);
+    <div class="metrics"><div class="metric">${esc(localizedTerm('score'))}<strong>${fmt(ml.anomaly_score)}</strong></div><div class="metric">${esc(localizedTerm('confidence'))}<strong>${fmt(ml.confidence)}</strong></div><div class="metric">${esc(t('recordQuality'))}<strong>${esc(localizedTerm(ml.signal_quality))}</strong></div></div>
+    ${details}${warning}<div class="reasons">${esc(t('mlDisclaimer'))}</div>`, cls);
 }
 function historyCard(data) {
-  const rows = data.checks.map(c => `<tr><td>${esc(c.session_id)}</td><td>${esc(c.status || c.error || '—')}</td><td>${fmt(c.anomaly_score)}</td><td>${fmt(c.confidence)}</td></tr>`).join('');
-  const points = data.checks.map((c, i) => c.anomaly_score === null || c.anomaly_score === undefined ? null : {x: 35 + i * (430 / Math.max(1, data.checks.length - 1)), y: 135 - c.anomaly_score * 110, score: c.anomaly_score});
-  const path = points.map((p, i) => p ? `${i === 0 || !points[i - 1] ? 'M' : 'L'} ${p.x} ${p.y}` : '').join(' ');
-  const circles = points.filter(Boolean).map(p => `<circle cx="${p.x}" cy="${p.y}" r="6" fill="#176b45"><title>score ${p.score}</title></circle>`).join('');
-  const tickets = data.tickets.length ? `<div class="references">Заявки: ${data.tickets.map(t => `<strong>${esc(t.ticket_id)}</strong> (${esc(t.urgency)})`).join(', ')}</div>` : '';
-  addCard(`<h3>История и anomaly_score</h3><table class="history-table"><thead><tr><th>Проверка</th><th>Статус</th><th>Score</th><th>Conf.</th></tr></thead><tbody>${rows}</tbody></table>
-    <svg class="chart" viewBox="0 0 500 160" role="img" aria-label="График anomaly_score"><line x1="30" y1="135" x2="480" y2="135" stroke="#aab5ad"/><line x1="30" y1="25" x2="30" y2="135" stroke="#aab5ad"/><text x="4" y="30" font-size="11">1,0</text><text x="4" y="140" font-size="11">0,0</text><path d="${path}" fill="none" stroke="#176b45" stroke-width="3"/>${circles}</svg>
-    <div class="reasons">Показаны только фактические проверки. Пропуски — нет результата. График не является прогнозом срока отказа.</div>${tickets}`);
+  const currentSession = $('sessionSelect').value;
+  const rows = data.checks.map(check => {
+    const current = check.session_id === currentSession ? ` <span class="repair-tag">${esc(t('current'))}</span>` : '';
+    return `<tr><td><strong>${esc(check.session_id)}</strong>${current}</td><td>${esc(localizedTerm(check.status || check.error || '—'))}</td><td>${esc(check.anomaly_type || '—')}</td><td>${fmt(check.anomaly_score)}</td><td>${fmt(check.confidence)}</td><td>${esc(localizedTerm(check.signal_quality || '—'))}</td><td>${esc(localizedTerm(check.decision_state || '—'))}</td></tr>`;
+  }).join('');
+  const points = data.checks.map((check, index) => check.anomaly_score === null || check.anomaly_score === undefined ? null : {
+    x: 35 + index * (430 / Math.max(1, data.checks.length - 1)), y: 135 - check.anomaly_score * 110, score: check.anomaly_score,
+  });
+  const path = points.map((point, index) => point ? `${index === 0 || !points[index - 1] ? 'M' : 'L'} ${point.x} ${point.y}` : '').join(' ');
+  const circles = points.filter(Boolean).map(point => `<circle cx="${point.x}" cy="${point.y}" r="6" fill="#16724a"><title>${esc(localizedTerm('score'))}: ${point.score}</title></circle>`).join('');
+  const tickets = data.tickets.length ? `<div class="references">${esc(t('tickets'))}: ${data.tickets.map(ticket => `<strong>${esc(ticket.ticket_id)}</strong> (${esc(localizedTerm(ticket.urgency))})`).join(', ')}</div>` : '';
+  const vehicle = state.vehicle ? ` · ${esc(state.vehicle.make)} ${esc(state.vehicle.model)}, ${esc(state.vehicle.engine_model)}` : '';
+  addCard(`<h3>${esc(t('historyAndScore'))} ${esc(data.vehicle_id)}${vehicle}</h3>
+    <div class="history-table-wrap"><table class="history-table"><thead><tr><th>${esc(t('diagnosis'))}</th><th>${esc(t('status'))}</th><th>${esc(t('type'))}</th><th>${esc(localizedTerm('score'))}</th><th>${esc(localizedTerm('confidence'))}</th><th>${esc(t('quality'))}</th><th>${esc(t('decision'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <svg class="chart" viewBox="0 0 500 160" role="img" aria-label="${esc(t('chartAria'))}"><line x1="30" y1="135" x2="480" y2="135" stroke="#aab5ad"/><line x1="30" y1="25" x2="30" y2="135" stroke="#aab5ad"/><text x="4" y="30" font-size="11">1,0</text><text x="4" y="140" font-size="11">0,0</text><path d="${path}" fill="none" stroke="#16724a" stroke-width="3"/>${circles}</svg>
+    <div class="reasons">${esc(t('historyDisclaimer'))}</div>${tickets}`);
 }
 function inspectionCard(d) {
-  addCard(`<h3>Результат осмотра сохранён</h3><strong>${esc(d.vehicle_id)} · ${esc(d.session_id)} · ${esc(d.result_label)}</strong><p>${esc(d.hypothesis_status)}</p><div class="reasons">${esc(d.next_action)}</div>`, d.result === 'mismatch' ? 'warning' : 'normal');
+  const mismatch = d.result === 'mismatch';
+  addCard(`<h3>${esc(t('inspectionSaved'))}</h3><strong>${esc(d.vehicle_id)} · ${esc(d.session_id)} · ${esc(t(mismatch ? 'marksMismatch' : 'marksMatch'))}</strong><p>${esc(t(mismatch ? 'inspectionMismatchStatus' : 'inspectionMatchStatus'))}</p><div class="reasons">${esc(t(mismatch ? 'inspectionMismatchNext' : 'inspectionMatchNext'))}</div>`, mismatch ? 'warning' : 'normal');
 }
 function draftCard(d) {
-  const t = d.ticket;
-  const operations = t.operations.map((op, i) => `<li><label><input type="checkbox" data-draft="${esc(d.draft_id)}" data-step="${i + 1}"> ${esc(op)}</label></li>`).join('');
-  const refs = t.references.map(r => `${esc(r.manual)}, PDF стр. ${r.pdf_page}`).join('<br>');
-  const parts = t.spare_parts.length ? t.spare_parts.map(esc).join(', ') : 'Не требуются / не указаны';
-  const inspection = d.inspection
-    ? `<div class="reasons"><strong>Основание осмотра:</strong> ${d.inspection.result === 'mismatch' ? 'метки не совпали' : 'метки совпали'} · ${esc(d.inspection.inspection_id)}</div>` : '';
-  const urgency = `<label class="urgency">Приоритет
-    <select id="urgency-${esc(d.draft_id)}">
-      ${['low','medium','high'].map(value => `<option value="${value}" ${t.urgency === value ? 'selected' : ''}>${value === 'low' ? 'low — проверка на следующей проверке' : value === 'medium' ? 'medium — дефектовка на ближайшем ТО' : 'high — дефектовка до выпуска в рейс'}</option>`).join('')}
-    </select></label>`;
-  const ack = d.requires_warning_ack
-    ? `<div class="warning-banner"><label><input type="checkbox" id="ack-${esc(d.draft_id)}"> Я ознакомлен с предупреждением о качестве записи и подтверждаю заявку сознательно</label></div>`
-    : '';
-  const card = addCard(`<h3>Проект заявки на ремонт · ${esc(d.draft_id)}</h3><strong>${esc(t.vehicle_id)} · ${esc(t.session_id)} · ${esc(t.anomaly_type)} · ${esc(t.urgency)}</strong><p>${esc(t.conclusion)}</p>
-    ${ack}${urgency}${inspection}
-    <ol class="steps">${operations}</ol><div class="references">${refs}</div><div class="references"><strong>Запчасти:</strong> ${parts}</div><details class="reasons"><summary>На чём основан приоритет</summary>${d.urgency_reasons.map(esc).join('<br>')}</details>
-    <div class="draft-actions"><button class="primary" id="confirm-${esc(d.draft_id)}" ${d.requires_warning_ack ? 'disabled' : ''}>Подтвердить и отправить</button></div><div id="result-${esc(d.draft_id)}"></div>`);
-  card.querySelectorAll('input[data-step]').forEach(box => box.addEventListener('change', () => api(`/api/drafts/${d.draft_id}/steps`, {method:'POST', body:JSON.stringify({step:Number(box.dataset.step),done:box.checked})}).catch(e => toast(e.message))));
+  const ticket = d.ticket;
+  const operations = ticket.operations.map((operation, index) => `<li><label><input type="checkbox" data-draft="${esc(d.draft_id)}" data-step="${index + 1}"> ${esc(operation)}</label></li>`).join('');
+  const refs = ticket.references.map(ref => `${esc(ref.manual)}, ${esc(pdfPageLabel())} ${ref.pdf_page}`).join('<br>');
+  const parts = ticket.spare_parts.length ? ticket.spare_parts.map(esc).join(', ') : esc(t('noSpareParts'));
+  const inspection = d.inspection ? `<div class="reasons"><strong>${esc(t('inspectionBasis'))}:</strong> ${esc(t(d.inspection.result === 'mismatch' ? 'marksMismatch' : 'marksMatch'))} · ${esc(d.inspection.inspection_id)}</div>` : '';
+  const urgency = `<label class="urgency">${esc(t('priority'))}<select id="urgency-${esc(d.draft_id)}">${['low', 'medium', 'high'].map(value => `<option value="${value}" ${ticket.urgency === value ? 'selected' : ''}>${esc(t(`${value}Option`))}</option>`).join('')}</select></label>`;
+  const ack = d.requires_warning_ack ? `<div class="warning-banner"><label><input type="checkbox" id="ack-${esc(d.draft_id)}"> ${esc(t('warningAck'))}</label></div>` : '';
+  const card = addCard(`<h3>${esc(t('draftTitle'))} · ${esc(d.draft_id)}</h3><strong>${esc(ticket.vehicle_id)} · ${esc(ticket.session_id)} · ${esc(ticket.anomaly_type)} · ${esc(localizedTerm(ticket.urgency))}</strong><p>${esc(ticket.conclusion)}</p>
+    ${ack}${urgency}${inspection}<ol class="steps">${operations}</ol><div class="references">${refs}</div><div class="references"><strong>${esc(t('spareParts'))}:</strong> ${parts}</div><details class="reasons"><summary>${esc(t('priorityBasis'))}</summary>${d.urgency_reasons.map(esc).join('<br>')}</details>
+    <div class="draft-actions"><button class="primary" id="confirm-${esc(d.draft_id)}" ${d.requires_warning_ack ? 'disabled' : ''}>${esc(t('confirmSubmit'))}</button></div><div id="result-${esc(d.draft_id)}"></div>`);
+  card.querySelectorAll('input[data-step]').forEach(box => box.addEventListener('change', () => api(`/api/drafts/${d.draft_id}/steps`, {method: 'POST', body: JSON.stringify({step: Number(box.dataset.step), done: box.checked})}).catch(error => toast(error.message))));
   const ackBox = $(`ack-${d.draft_id}`);
-  if (ackBox) ackBox.addEventListener('change', () => { const button = $(`confirm-${d.draft_id}`); if (button) button.disabled = !ackBox.checked; });
+  if (ackBox) ackBox.addEventListener('change', () => {
+    const button = $(`confirm-${d.draft_id}`);
+    if (button) button.disabled = !ackBox.checked;
+  });
   $(`confirm-${d.draft_id}`).addEventListener('click', event => submitDraft(d, event.currentTarget));
 }
 async function submitDraft(d, button) {
   const ackBox = $(`ack-${d.draft_id}`);
-  if (d.requires_warning_ack && !ackBox?.checked) return toast('Подтвердите предупреждение о качестве записи');
-  button.disabled = true; button.textContent = 'Отправляем…';
+  if (d.requires_warning_ack && !ackBox?.checked) return toast(t('warningAck'));
+  button.disabled = true;
+  button.textContent = t('sending');
   try {
     const urgency = $(`urgency-${d.draft_id}`)?.value || d.ticket.urgency;
-    await api(`/api/drafts/${d.draft_id}/confirm`, {method: 'POST', body: JSON.stringify({
-      urgency, warning_acknowledged: Boolean(ackBox?.checked),
-    })});
+    await api(`/api/drafts/${d.draft_id}/confirm`, {method: 'POST', body: JSON.stringify({urgency, warning_acknowledged: Boolean(ackBox?.checked)})});
     const result = await api(`/api/drafts/${d.draft_id}/submit`, {method: 'POST'});
-    $(`result-${d.draft_id}`).innerHTML = `<div class="ticket-success">✓ Заявка создана: <strong>${esc(result.ticket_id)}</strong></div>`;
-    button.textContent = 'Отправлено';
-  } catch (error) {button.disabled = false; button.textContent = 'Подтвердить и отправить'; toast(error.message);}
+    $(`result-${d.draft_id}`).innerHTML = `<div class="ticket-success">✓ ${esc(t('ticketCreated'))}: <strong>${esc(result.ticket_id)}</strong></div>`;
+    button.textContent = t('sent');
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = t('confirmSubmit');
+    toast(error.message);
+  }
 }
-function ticketCard(t) {addCard(`<h3>Заявка создана</h3><div class="ticket-success">${esc(t.ticket_id)}</div>`, 'normal');}
+function ticketCard(ticket) {
+  addCard(`<h3>${esc(t('ticketCreated'))}</h3><div class="ticket-success">${esc(ticket.ticket_id)}</div>`, 'normal');
+}
 
 $('mechanicTab').addEventListener('click', () => switchView(false));
 $('fleetTab').addEventListener('click', () => switchView(true));
 function switchView(fleet) {
-  $('mechanicView').hidden = fleet; $('fleetView').hidden = !fleet;
-  $('mechanicTab').classList.toggle('active', !fleet); $('fleetTab').classList.toggle('active', fleet);
+  $('mechanicView').hidden = fleet;
+  $('fleetView').hidden = !fleet;
+  $('mechanicTab').classList.toggle('active', !fleet);
+  $('fleetTab').classList.toggle('active', fleet);
   if (fleet) loadFleet();
 }
 $('refreshFleet').addEventListener('click', () => loadFleet(true));
+$('fleetSort').addEventListener('change', event => {
+  state.fleetSort = event.target.value;
+  if (state.fleetData) fleetSummary(state.fleetData, true);
+});
 async function loadFleet(refresh = false) {
-  $('fleetList').innerHTML = 'Загрузка последних проверок…';
-  try {fleetSummary(await api(`/api/fleet${refresh ? '?refresh=true' : ''}`), true);} catch (e) {$('fleetList').textContent = e.message;}
+  $('fleetList').textContent = t('loadingFleet');
+  try {
+    state.fleetData = await api(`/api/fleet${refresh ? '?refresh=true' : ''}`);
+    fleetSummary(state.fleetData, true);
+  } catch (error) { $('fleetList').textContent = error.message; }
+}
+function sortedFleetVehicles(vehicles) {
+  const orders = {
+    quarantine: ['quarantine', 'attention', 'normal'],
+    attention: ['attention', 'quarantine', 'normal'],
+    normal: ['normal', 'attention', 'quarantine'],
+  };
+  const order = orders[state.fleetSort] || orders.quarantine;
+  return vehicles.map((vehicle, index) => ({vehicle, index})).sort((a, b) => {
+    const difference = order.indexOf(a.vehicle.fleet_state) - order.indexOf(b.vehicle.fleet_state);
+    return difference || a.index - b.index;
+  }).map(item => item.vehicle);
 }
 function fleetSummary(data, dashboard = false) {
-  const counts = `<div class="count normal"><strong>${data.counts.normal}</strong>Норма</div><div class="count attention"><strong>${data.counts.attention}</strong>Внимание</div><div class="count quarantine"><strong>${data.counts.quarantine}</strong>Карантин</div><div class="count repair"><strong>${data.counts.in_repair}</strong>В ремонте</div>`;
-  const rows = data.vehicles.map(v => `<div class="fleet-row" data-vehicle="${esc(v.vehicle_id)}"><strong>${esc(v.vehicle_id)} · ${esc(v.make)} ${esc(v.model)}</strong><span class="state ${esc(v.fleet_state)}">${v.fleet_state === 'normal' ? 'Норма' : v.fleet_state === 'attention' ? 'Внимание' : 'Карантин'}</span><div>${esc(v.engine_model)} ${v.in_repair ? '<span class="repair-tag">Есть заявка</span>' : ''}</div><div class="reason">${esc(v.reason)}</div></div>`).join('');
-  if (dashboard) {$('fleetCounts').innerHTML = counts; $('fleetList').innerHTML = rows; $('fleetList').querySelectorAll('[data-vehicle]').forEach(row => row.addEventListener('click', () => openVehicle(row.dataset.vehicle)));}
-  else {const card = addCard(`<h3>Сводка по парку</h3><div class="count-grid">${counts}</div><div class="fleet-list">${rows}</div>`); card.querySelectorAll('[data-vehicle]').forEach(row => row.addEventListener('click', () => openVehicle(row.dataset.vehicle)));}
+  const counts = `<div class="count normal"><strong>${data.counts.normal}</strong>${esc(t('normal'))}</div><div class="count attention"><strong>${data.counts.attention}</strong>${esc(t('attention'))}</div><div class="count quarantine"><strong>${data.counts.quarantine}</strong>${esc(t('quarantine'))}</div><div class="count repair"><strong>${data.counts.in_repair}</strong>${esc(t('inRepair'))}</div>`;
+  const rows = sortedFleetVehicles(data.vehicles).map(vehicle => `<div class="fleet-row" data-vehicle="${esc(vehicle.vehicle_id)}"><strong>${esc(vehicle.vehicle_id)} · ${esc(vehicle.make)} ${esc(vehicle.model)}</strong><span class="state ${esc(vehicle.fleet_state)}">${esc(t(vehicle.fleet_state))}</span><div>${esc(vehicle.engine_model)} ${vehicle.in_repair ? `<span class="repair-tag">${esc(t('hasTicket'))}</span>` : ''}</div><div class="reason">${esc(localizeTechnicalTerms(vehicle.reason))}</div></div>`).join('');
+  if (dashboard) {
+    $('fleetCounts').innerHTML = counts;
+    $('fleetList').innerHTML = rows;
+    $('fleetList').querySelectorAll('[data-vehicle]').forEach(row => row.addEventListener('click', () => openVehicle(row.dataset.vehicle)));
+  } else {
+    const card = addCard(`<h3>${esc(t('fleetSummary'))}</h3><div class="count-grid">${counts}</div><div class="fleet-list">${rows}</div>`);
+    card.querySelectorAll('[data-vehicle]').forEach(row => row.addEventListener('click', () => openVehicle(row.dataset.vehicle)));
+  }
 }
-function openVehicle(id) {const index = state.vehicles.findIndex(v => v.vehicle_id === id); if (index >= 0) {$('vehicleSelect').selectedIndex = index; selectVehicle(); switchView(false); send('Покажи историю и график');}}
+function openVehicle(id) {
+  const index = state.vehicles.findIndex(vehicle => vehicle.vehicle_id === id);
+  if (index >= 0) {
+    $('vehicleSelect').selectedIndex = index;
+    selectVehicle();
+    switchView(false);
+    send('Покажи историю и график', t('history'));
+  }
+}
 
+function updateVoiceUi() {
+  $('voiceButton').classList.toggle('recording', state.recording);
+  $('voiceButton').setAttribute('aria-pressed', String(state.recording));
+  $('voiceButton').title = state.recording ? t('stopRecording') : t('voiceInput');
+  $('voiceButton').setAttribute('aria-label', state.recording ? t('stopRecording') : t('voiceInput'));
+  $('voiceButton').querySelector('.mic-icon').hidden = state.recording;
+  $('voiceButton').querySelector('.stop-icon').hidden = !state.recording;
+  $('voiceStatus').classList.toggle('recording', state.recording);
+  $('voiceStatus').hidden = !state.recording && !state.transcribing;
+  if (state.recording) $('voiceStatus').textContent = t('recording');
+  if (state.transcribing) $('voiceStatus').textContent = t('transcribing');
+}
+function stopMediaTracks() {
+  if (state.stream) state.stream.getTracks().forEach(track => track.stop());
+  state.stream = null;
+}
+async function transcribeRecording(blob) {
+  state.transcribing = true;
+  updateVoiceUi();
+  try {
+    const mimeType = blob.type || 'audio/webm';
+    const extension = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+    const result = await api(`/api/transcribe?language=${encodeURIComponent(state.lang)}`, {
+      method: 'POST',
+      headers: {'Content-Type': mimeType, 'X-Audio-Filename': `voice.${extension}`},
+      body: blob,
+    });
+    $('messageInput').value = result.text.trim();
+    $('messageInput').focus();
+    toast(t('voiceInserted'));
+  } catch (error) {
+    $('voiceStatus').hidden = true;
+    toast(`${t('voiceError')}: ${error.message}`);
+  } finally {
+    state.transcribing = false;
+    updateVoiceUi();
+  }
+}
+async function startRecording() {
+  if (!state.config?.speech_enabled) return toast(t('voiceNotConfigured'));
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast(t('voiceUnsupported'));
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const preferredType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+      .find(type => MediaRecorder.isTypeSupported(type));
+    state.recordChunks = [];
+    state.recorder = new MediaRecorder(state.stream, preferredType ? {mimeType: preferredType} : undefined);
+    state.recorder.addEventListener('dataavailable', event => {
+      if (event.data.size) state.recordChunks.push(event.data);
+    });
+    state.recorder.addEventListener('stop', () => {
+      clearTimeout(state.recordTimer);
+      const blob = new Blob(state.recordChunks, {type: state.recorder?.mimeType || 'audio/webm'});
+      state.recorder = null;
+      state.recording = false;
+      stopMediaTracks();
+      updateVoiceUi();
+      if (blob.size > 15 * 1024 * 1024) {
+        toast(t('voiceTooLarge'));
+      } else if (blob.size) {
+        transcribeRecording(blob);
+      }
+    }, {once: true});
+    state.recorder.addEventListener('error', () => {
+      state.recording = false;
+      stopMediaTracks();
+      updateVoiceUi();
+      toast(t('voiceError'));
+    }, {once: true});
+    state.recorder.start();
+    state.recording = true;
+    updateVoiceUi();
+    state.recordTimer = setTimeout(() => {
+      if (state.recorder?.state === 'recording') state.recorder.stop();
+    }, 60000);
+  } catch (error) {
+    state.recording = false;
+    stopMediaTracks();
+    updateVoiceUi();
+    toast(`${t('voicePermission')}${error.message ? ` (${error.message})` : ''}`);
+  }
+}
 $('voiceButton').addEventListener('click', () => {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return toast('Голосовой ввод не поддерживается браузером. Введите текст.');
-  const recognition = new Recognition(); recognition.lang = 'ru-RU'; recognition.interimResults = false;
-  $('voiceButton').textContent = '…'; recognition.onresult = e => {$('messageInput').value = e.results[0][0].transcript;}; recognition.onerror = () => toast('Не удалось распознать речь'); recognition.onend = () => {$('voiceButton').textContent = '🎙';}; recognition.start();
+  if (state.transcribing) return;
+  if (state.recording && state.recorder?.state === 'recording') state.recorder.stop();
+  else if (!state.busy) startRecording();
 });
+window.addEventListener('beforeunload', stopMediaTracks);
+
 init();

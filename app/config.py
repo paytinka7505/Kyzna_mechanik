@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "gpt-4.1-mini"
     llm_timeout_seconds: float = 30.0
+    stt_model: str = ""
+    stt_timeout_seconds: float = 60.0
 
     data_dir: Path = Path("data/demo")
     kb_path: Path = Path("private_kb")
