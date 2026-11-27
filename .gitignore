@@ -2,18 +2,21 @@
 .env.*
 !.env.example
 
-# Copyrighted manuals and derived indexes must never enter Git
+# Task materials, mock data and derived indexes must never enter Git.
 *.pdf
 /kb/
 /private_kb/
-/var/index/
+/var/
 /index/
+/data/*
+!/data/.gitkeep
+!/data/README.md
+/kb_manifest.json
+/kb_manifest.local.json
 **/chunks.jsonl
 **/bm25.pkl
 **/embeddings.npy
-!/data/demo_kb/chunks.jsonl
 
-/var/
 *.sqlite
 *.sqlite3
 *.db
@@ -29,3 +32,6 @@ __pycache__/
 .vscode/
 .coverage
 htmlcov/
+
+# Local-only compose overrides (paths, project name, mock URLs).
+docker-compose.override.yml

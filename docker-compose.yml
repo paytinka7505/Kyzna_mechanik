@@ -10,6 +10,7 @@ services:
       INDEX_PATH: /private/index
       DATABASE_PATH: /private/state/app.db
     volumes:
+      - ./data:/app/data:ro
       - ${KB_PATH:-./private_kb}:/private/kb:ro
       - ${INDEX_PATH:-./var/index}:/private/index
       - ./var/state:/private/state
@@ -23,6 +24,8 @@ services:
     command: uvicorn mocks.ml_api:app --host 0.0.0.0 --port 8101
     environment:
       DATA_DIR: /app/data/official
+    volumes:
+      - ./data:/app/data:ro
     restart: unless-stopped
 
   mock-toir:
@@ -30,6 +33,8 @@ services:
     command: uvicorn mocks.toir_api:app --host 0.0.0.0 --port 8102
     environment:
       DATA_DIR: /app/data/official
+    volumes:
+      - ./data:/app/data:ro
     restart: unless-stopped
 
   caddy:
