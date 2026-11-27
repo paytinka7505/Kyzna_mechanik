@@ -97,12 +97,22 @@ sudo mkdir -p /opt/digital-mechanic
 sudo chown -R ubuntu:ubuntu /opt/digital-mechanic
 cd /opt/digital-mechanic
 git clone https://github.com/paytinka7505/Kyzna_mechanik.git .
-mkdir -p private_kb var/index var/state
+mkdir -p data private_kb var/index var/state
 cp .env.example .env
 chmod 600 .env
 ```
 
-## 6. Передача приватных PDF и индекса
+## 6. Материалы задачи, PDF и индекс
+
+Материалы задачи не входят в публичный репозиторий. На стенде укажите ссылку в `.env` и загрузите их:
+
+```bash
+export MATERIALS_URL="..."
+python3 -m scripts.fetch_materials
+ls data/official/vehicles.json
+```
+
+Ссылка хранится только в `.env`, не в коде и не в README.
 
 ### Вариант A — рекомендуемый: передать готовый индекс
 
@@ -126,14 +136,14 @@ OCR на сервере в этом варианте не нужен.
 
 ### Вариант B — перестроить индекс на сервере
 
-Передайте `private_kb` и `kb_manifest.json` через SCP, затем:
+Передайте `private_kb` и локальный `kb_manifest.local.json` через SCP, затем:
 
 ```bash
 cd /opt/digital-mechanic
 sudo apt install -y tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng python3-venv
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m scripts.build_index --manifest kb_manifest.json --kb-path private_kb --output var/index
+.venv/bin/python -m scripts.build_index --manifest kb_manifest.local.json --kb-path private_kb --output var/index
 .venv/bin/python -m scripts.dedupe_index
 .venv/bin/python -m scripts.add_verified_procedures
 .venv/bin/python -m scripts.validate_kb
@@ -161,6 +171,7 @@ LLM_API_KEY=секретный_ключ
 LLM_MODEL=gpt-4.1-mini
 LLM_TIMEOUT_SECONDS=30
 
+MATERIALS_URL=ссылка_на_материалы_задачи
 DATA_DIR=data/official
 KB_PATH=./private_kb
 INDEX_PATH=./var/index
@@ -169,7 +180,7 @@ ALLOW_DEMO_KB=false
 
 CONFIDENCE_CONFIDENT_MIN=0.70
 CONFIDENCE_HYPOTHESIS_MIN=0.50
-TICKET_CONFIDENCE_MIN=0.70
+TICKET_CONFIDENCE_MIN=0.50
 RAG_TOP_K=4
 RAG_MIN_SCORE=0.12
 RAG_MIN_COVERAGE=0.34
@@ -255,10 +266,12 @@ tar -czf /opt/backups/state-$(date +%F-%H%M).tar.gz -C /opt/digital-mechanic var
 
 ## 12. Финальный checklist
 
-- [ ] `main` на GitHub содержит актуальный код.
-- [ ] `.env`, PDF, index, SQLite отсутствуют в Git и Docker image.
-- [ ] HTTPS работает с телефона.
-- [ ] `demo_kb=false`, `agent_mode=llm`.
-- [ ] С1–С3 проходят без падений, С4 — если заявлен.
-- [ ] Нормативы соответствуют двигателю, OCR-страницы без review не попадают в заявки.
-- [ ] Стенд доступен весь обязательный период.
+- [ ] Репозиторий **публичный** до объявления результатов; `main` содержит актуальный код.
+- [ ] `.env`, PDF, mock-данные, index, SQLite отсутствуют в Git и Docker image.
+- [ ] Материалы задачи загружаются по `MATERIALS_URL`, ссылка не в коде.
+- [ ] HTTPS/туннель работает с телефона вне вашей сети.
+- [ ] `demo_kb=false`, `agent_mode=llm`, ключ LLM с лимитом расходов.
+- [ ] С1–С3 проходят без падений; warning и mismatch проверены.
+- [ ] Нормативы соответствуют двигателю, осмотр не превращается в заявку, OCR-страницы без review не попадают в заявки.
+- [ ] Стенд доступен весь обязательный период (до 15.12).
+- [ ] Последний коммит до 12:00 МСК 28.11; после — только поддержка стенда.
