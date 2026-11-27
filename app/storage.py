@@ -24,7 +24,10 @@ CREATE TABLE IF NOT EXISTS drafts (
     reasons TEXT NOT NULL,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
-    confirmed_at TEXT
+    confirmed_at TEXT,
+    warning_acknowledged INTEGER NOT NULL DEFAULT 0,
+    warning_reasons TEXT NOT NULL DEFAULT '[]',
+    requires_warning_ack INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tickets (
     ticket_id TEXT NOT NULL,
@@ -61,6 +64,14 @@ class Storage:
         self.path = path
         with self.connect() as db:
             db.executescript(SCHEMA)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(drafts)")}
+            for name, ddl in (
+                ("warning_acknowledged", "INTEGER NOT NULL DEFAULT 0"),
+                ("warning_reasons", "TEXT NOT NULL DEFAULT '[]'"),
+                ("requires_warning_ack", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE drafts ADD COLUMN {name} {ddl}")
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -88,22 +99,31 @@ class Storage:
         return json.loads(row["payload"]) if row else None
 
     def create_draft(
-        self, conversation_id: str, ticket: dict[str, Any], reasons: list[str], ttl_minutes: int
+        self, conversation_id: str, ticket: dict[str, Any], reasons: list[str],
+        ttl_minutes: int, warnings: list[str] | None = None,
+        requires_warning_ack: bool = False,
     ) -> dict[str, Any]:
         draft_id = f"DRF-{uuid.uuid4().hex[:10].upper()}"
         created = utcnow()
+        warnings = warnings or []
         draft = {
             "draft_id": draft_id,
             "status": "AWAITING_CONFIRMATION",
             "ticket": ticket,
             "urgency_reasons": reasons,
+            "warning_reasons": warnings,
+            "requires_warning_ack": requires_warning_ack,
+            "warning_acknowledged": False,
             "expires_at": (created + timedelta(minutes=ttl_minutes)).isoformat(),
         }
         with self.connect() as db:
             db.execute(
-                "INSERT INTO drafts VALUES(?,?,?,?,?,?,?,NULL)",
+                "INSERT INTO drafts(draft_id,conversation_id,state,payload,reasons,created_at,expires_at,"
+                "warning_acknowledged,warning_reasons,requires_warning_ack) "
+                "VALUES(?,?,?,?,?,?,?,0,?,?)",
                 (draft_id, conversation_id, "AWAITING_CONFIRMATION", json.dumps(ticket, ensure_ascii=False),
-                 json.dumps(reasons, ensure_ascii=False), created.isoformat(), draft["expires_at"]),
+                 json.dumps(reasons, ensure_ascii=False), created.isoformat(), draft["expires_at"],
+                 json.dumps(warnings, ensure_ascii=False), int(requires_warning_ack)),
             )
         return draft
 
@@ -121,9 +141,15 @@ class Storage:
             "created_at": row["created_at"],
             "expires_at": row["expires_at"],
             "confirmed_at": row["confirmed_at"],
+            "warning_acknowledged": bool(row["warning_acknowledged"]),
+            "warning_reasons": json.loads(row["warning_reasons"] or "[]"),
+            "requires_warning_ack": bool(row["requires_warning_ack"]),
         }
 
-    def confirm_draft(self, draft_id: str) -> dict[str, Any]:
+    def confirm_draft(
+        self, draft_id: str, urgency: str | None = None,
+        warning_acknowledged: bool = False,
+    ) -> dict[str, Any]:
         draft = self.get_draft(draft_id)
         if not draft:
             raise ToolError("DRAFT_NOT_FOUND", "Черновик заявки не найден")
@@ -133,11 +159,22 @@ class Storage:
             raise ToolError("CONFIRMATION_EXPIRED", "Срок подтверждения черновика истёк")
         if draft["status"] != "AWAITING_CONFIRMATION":
             raise ToolError("CONFIRMATION_REQUIRED", "Черновик уже подтверждён")
+        if draft["requires_warning_ack"] and not warning_acknowledged:
+            raise ToolError(
+                "WARNING_ACK_REQUIRED",
+                "Подтвердите, что механик ознакомлен с предупреждением о качестве записи",
+            )
+        ticket = draft["ticket"]
+        if urgency is not None:
+            if urgency not in {"low", "medium", "high"}:
+                raise ToolError("VALIDATION_ERROR", "Приоритет должен быть low, medium или high")
+            ticket["urgency"] = urgency
         confirmed_at = self._time()
         with self.connect() as db:
             db.execute(
-                "UPDATE drafts SET state='CONFIRMED',confirmed_at=? WHERE draft_id=? AND state='AWAITING_CONFIRMATION'",
-                (confirmed_at, draft_id),
+                "UPDATE drafts SET state='CONFIRMED',confirmed_at=?,payload=?,warning_acknowledged=? "
+                "WHERE draft_id=? AND state='AWAITING_CONFIRMATION'",
+                (confirmed_at, json.dumps(ticket, ensure_ascii=False), int(warning_acknowledged), draft_id),
             )
         return self.get_draft(draft_id)
 

@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     confidence_confident_min: float = 0.70
     confidence_hypothesis_min: float = 0.50
-    ticket_confidence_min: float = 0.70
+    ticket_confidence_min: float = 0.50
     rag_top_k: int = 4
     rag_min_score: float = 0.12
     rag_min_coverage: float = 0.34

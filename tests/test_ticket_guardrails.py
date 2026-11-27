@@ -8,14 +8,22 @@ from app.tools.manager import ToolManager
 
 
 class FakeML:
+    code = "F09"
+    title = "Турбо"
+    confidence = 0.93
+    quality = "good"
+
     async def diagnose(self, vehicle_id, session_id):
         failed = session_id == "S-03-01"
         return MLDiagnosis(
             vehicle_id=vehicle_id, session_id=session_id,
             status="check_failed" if failed else "anomaly",
-            anomaly_type=None if failed else "F09", anomaly_title=None if failed else "Турбо",
-            anomaly_score=None if failed else 0.88, confidence=None if failed else 0.93,
-            signal_quality="bad" if failed else "good", description="fake", model_version="fake",
+            anomaly_type=None if failed else self.code,
+            anomaly_title=None if failed else self.title,
+            anomaly_score=None if failed else 0.88,
+            confidence=None if failed else self.confidence,
+            signal_quality="bad" if failed else self.quality,
+            description="fake", model_version="fake",
         )
 
 
@@ -28,8 +36,8 @@ class FakeToir:
         return {"ticket_id": f"TKT-{len(self.calls):04d}", "status": "created"}
 
 
-def manager(settings, vehicles, storage, retriever):
-    return ToolManager(settings, vehicles, storage, retriever, FakeML(), FakeToir())
+def manager(settings, vehicles, storage, retriever, ml=None):
+    return ToolManager(settings, vehicles, storage, retriever, ml or FakeML(), FakeToir())
 
 
 def test_c1_draft_requires_confirmation_and_is_idempotent(settings, vehicles, storage, retriever):
@@ -56,4 +64,40 @@ def test_c3_cannot_draft(settings, vehicles, storage, retriever):
         result = await agent.handle("c3", "А003АА777", "S-03-01", "Оформи заявку")
         assert not any(c["kind"] == "draft" for c in result["cards"])
         assert "запрещена" in result["reply"]
+    asyncio.run(scenario())
+
+
+def test_warning_ticket_requires_explicit_ack_and_urgency_override(settings, vehicles, storage, retriever):
+    class WarningML(FakeML):
+        confidence = 0.66
+        quality = "warning"
+
+    async def scenario():
+        tools = manager(settings, vehicles, storage, retriever, WarningML())
+        agent = LocalAgent(tools)
+        result = await agent.handle("warn", "А002АА777", "S-02-01", "Оформи заявку")
+        draft = next(c["data"] for c in result["cards"] if c["kind"] == "draft")
+        assert draft["requires_warning_ack"]
+        with pytest.raises(ToolError) as error:
+            tools.confirm_ticket(draft["draft_id"])
+        assert error.value.code == "WARNING_ACK_REQUIRED"
+        tools.confirm_ticket(draft["draft_id"], urgency="high", warning_acknowledged=True)
+        ticket = await tools.submit_ticket(draft["draft_id"])
+        assert ticket["ticket_id"] == "TKT-0001"
+        assert tools.toir.calls[-1].urgency == "high"
+    asyncio.run(scenario())
+
+
+def test_engine_fault_mismatch_blocks_draft(settings, vehicles, storage, retriever):
+    class MismatchML(FakeML):
+        code = "F08"
+        title = "Дизельная топливоподача"
+        confidence = 0.86
+
+    async def scenario():
+        tools = manager(settings, vehicles, storage, retriever, MismatchML())
+        agent = LocalAgent(tools)
+        result = await agent.handle("mismatch", "А026АА777", "S-26-01", "Оформи заявку")
+        assert not any(c["kind"] == "draft" for c in result["cards"])
+        assert "не подходит двигателю" in result["reply"]
     asyncio.run(scenario())

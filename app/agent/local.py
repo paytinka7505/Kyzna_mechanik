@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from app.rag.fault_queries import FAULT_QUERIES
+from app.rag.fault_queries import FAULT_UNIT_TERMS, procedure_query
 from app.tools.manager import ToolManager
 
 
@@ -56,7 +56,7 @@ class LocalAgent:
             reply = self.diagnosis_text(diagnosis)
             if diagnosis["decision"]["can_describe_defect"]:
                 code = diagnosis["ml"]["anomaly_type"]
-                query = FAULT_QUERIES.get(code, "общая дефектовка узла") + " общая дефектовка узла"
+                query = procedure_query(diagnosis["engine_model"], code)
                 found = await call("search_manual", {
                     "engine": diagnosis["engine_model"], "query": query, "top_k": 2,
                 })
@@ -79,8 +79,15 @@ class LocalAgent:
                     self.diagnosis_text(diagnosis) + "\n\nЗаявка при текущем результате запрещена.",
                     cards, events,
                 )
+            if diagnosis["decision"].get("requires_warning_ack"):
+                reply_warning = (
+                    "\n\nВнимание: запись с предупреждением. Черновик можно создать, "
+                    "но отправка потребует отдельного подтверждения механика."
+                )
+            else:
+                reply_warning = ""
             code = diagnosis["ml"]["anomaly_type"]
-            query = FAULT_QUERIES.get(code, "") + " общая дефектовка узла внешний осмотр"
+            query = procedure_query(diagnosis["engine_model"], code)
             found = await call("search_manual", {
                 "engine": diagnosis["engine_model"], "query": query, "top_k": 4,
             })
@@ -92,8 +99,17 @@ class LocalAgent:
                 )
             chunk = None
             operations = []
-            for candidate in found["data"]["chunks"]:
+            candidates = sorted(
+                found["data"]["chunks"],
+                key=lambda item: item.get("source_kind") != "verified_procedure",
+            )
+            unit_term = FAULT_UNIT_TERMS.get(code, "")
+            for candidate in candidates:
                 if candidate.get("needs_visual_verification"):
+                    continue
+                if not self.tools.retriever.is_procedure_chunk(candidate):
+                    continue
+                if unit_term and unit_term not in candidate["excerpt"].lower():
                     continue
                 candidate_steps = self.extract_steps(candidate["excerpt"])
                 if len(candidate_steps) < 2:
@@ -108,7 +124,8 @@ class LocalAgent:
                 "vehicle_id": vehicle_id, "session_id": session_id,
                 "conclusion": (
                     f"Вероятное отклонение: {diagnosis['ml']['anomaly_title']}. "
-                    "Требуется дефектовка по указанному источнику; отклонение не считается окончательно подтверждённым."
+                    "Требуется ремонт/обслуживание по указанному источнику; "
+                    "отклонение не считается окончательно подтверждённым."
                 ),
                 "operations": operations, "spare_parts": [],
                 "references": [{
@@ -120,7 +137,8 @@ class LocalAgent:
                 return self._error(draft, cards, events)
             cards.append({"kind": "draft", "data": draft["data"]})
             return self._result(
-                "Проект заявки готов. Проверьте состав и нажмите «Подтвердить и отправить».",
+                "Проект заявки на ремонт готов. Проверьте состав и нажмите «Подтвердить и отправить»."
+                + reply_warning,
                 cards, events,
             )
 
@@ -161,6 +179,15 @@ class LocalAgent:
             )
         if state == "DATA_INCONSISTENT":
             return "Сервис вернул некорректный результат. Состояние не оценено; повторите запрос."
+        if state == "MODEL_DATA_MISMATCH":
+            details = data["decision"].get("engine_fault_mismatch") or {}
+            message = details.get("message") or (
+                "Тип неисправности не подходит двигателю этой машины; это ошибка модели."
+            )
+            return (
+                f"{message} Диагноз по этому типу не ставится, нормативы другого двигателя "
+                "не применяются. Повторите проверку или проведите дефектовку; заявка не создаётся."
+            )
         if state == "NORMAL":
             return "В этой записи отклонений не обнаружено. Это не гарантия отсутствия других неисправностей."
         if state in {"UNCERTAIN", "INSUFFICIENT_CONFIDENCE"}:
@@ -171,10 +198,16 @@ class LocalAgent:
                 f"качество записи — {ml['signal_quality']}. Требуется новая запись. "
                 "Заявка до подтверждающей диагностики не создаётся."
             )
+        warning = ""
+        if state == "WARNING_ANOMALY":
+            warning = (
+                " Внимание: запись с предупреждением; заявка возможна только после "
+                "явного подтверждения механика."
+            )
         return (
             f"Наблюдения: есть акустические признаки вероятного отклонения «{ml['anomaly_title']}» "
             f"({ml['anomaly_type']}), score={ml['anomaly_score']:.2f}, confidence={ml['confidence']:.2f}.\n"
-            "Это не окончательный диагноз: требуется проверка на автомобиле."
+            "Это не окончательный диагноз: требуется проверка на автомобиле." + warning
         )
 
     @staticmethod

@@ -108,7 +108,10 @@ class AgentOrchestrator:
                     if name == "run_diagnosis":
                         cards.append({"kind": "diagnosis", "data": result["data"]})
                         state = result["data"]["decision"]["state"]
-                        if state in {"RECORDING_FAILED", "DATA_INCONSISTENT", "UNCERTAIN", "INSUFFICIENT_CONFIDENCE"}:
+                        if state in {
+                            "RECORDING_FAILED", "DATA_INCONSISTENT", "MODEL_DATA_MISMATCH",
+                            "UNCERTAIN", "INSUFFICIENT_CONFIDENCE",
+                        }:
                             hard_safe_reply = LocalAgent.diagnosis_text(result["data"])
                     elif name == "search_manual":
                         evidence.extend(result["data"]["chunks"])

@@ -23,7 +23,7 @@ def main():
                 response = client.post("/diagnose", json={"vehicle_id": vehicle["vehicle_id"], "session_id": session_id})
                 response.raise_for_status()
                 ml = TypeAdapter(MLDiagnosis).validate_python(response.json())
-                decision = decide(ml, settings)
+                decision = decide(ml, settings, vehicle)
                 states[decision["state"]] = states.get(decision["state"], 0) + 1
                 total += 1
     print(f"Validated {len(vehicles)} vehicles, {total} checks: {states}")

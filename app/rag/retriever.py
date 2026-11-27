@@ -258,6 +258,20 @@ class ManualRetriever:
             if cid in self._evidence.get(conversation_id, set()) and cid in self.by_id
         )
 
+    @staticmethod
+    def is_procedure_chunk(chunk: dict[str, Any]) -> bool:
+        section = str(chunk.get("section", "")).lower()
+        if any(marker in section for marker in ("содержание", "оглавление", "продолжение таблицы")):
+            return False
+        if chunk.get("source_kind") == "verified_procedure":
+            return True
+        text = str(chunk.get("text") or chunk.get("excerpt") or "").lower()
+        markers = (
+            "проверить", "осмотреть", "заменить", "отрегулировать", "промыть",
+            "очистить", "снять", "установить", "затянуть", "отремонтировать", "устранить",
+        )
+        return any(marker in text for marker in markers)
+
     def validate_reference(
         self, conversation_id: str, engine: str, chunk_id: str, manual: str, pdf_page: int
     ) -> dict[str, Any]:
@@ -280,6 +294,12 @@ class ManualRetriever:
             raise ToolError("NO_VALID_REFERENCES", "Документ или PDF-страница не совпадают с индексом")
         if manual not in GROUP_MANUALS[engine_group(engine)]:
             raise ToolError("FOREIGN_ENGINE_REFERENCE", "Документ не разрешён для этого двигателя")
+        if not self.is_procedure_chunk(chunk):
+            raise ToolError(
+                "NO_APPLICABLE_PROCEDURE",
+                "Ссылка указывает на оглавление, таблицу или общий раздел, а не на процедуру "
+                "проверки/ремонта этого узла. Заявка без применимой процедуры не создаётся.",
+            )
         return chunk
 
     def verify_operations(self, conversation_id: str, chunk_ids: list[str], operations: list[str]) -> None:

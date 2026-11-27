@@ -69,10 +69,23 @@ function renderCard(card) {
 }
 function diagnosisCard(d) {
   const ml = d.ml, decision = d.decision;
-  const cls = decision.state === 'NORMAL' ? 'normal' : decision.state === 'PROBABLE_ANOMALY' ? 'anomaly' : decision.state === 'RECORDING_FAILED' ? 'failed' : 'warning';
-  const title = decision.state === 'NORMAL' ? 'Отклонений в этой записи не обнаружено' : decision.state === 'PROBABLE_ANOMALY' ? `Требуется проверка: ${ml.anomaly_title}` : decision.state === 'RECORDING_FAILED' ? 'Состояние двигателя не оценено' : 'Дефект уверенно не установлен';
+  const state = decision.state;
+  const cls = state === 'NORMAL' ? 'normal'
+    : ['PROBABLE_ANOMALY', 'WARNING_ANOMALY'].includes(state) ? 'anomaly'
+    : ['RECORDING_FAILED', 'MODEL_DATA_MISMATCH', 'DATA_INCONSISTENT'].includes(state) ? 'failed' : 'warning';
+  const title = state === 'NORMAL' ? 'Отклонений в этой записи не обнаружено'
+    : state === 'PROBABLE_ANOMALY' ? `Требуется проверка: ${ml.anomaly_title}`
+    : state === 'WARNING_ANOMALY' ? `Требуется проверка с предупреждением: ${ml.anomaly_title}`
+    : state === 'MODEL_DATA_MISMATCH' ? 'Ошибка модели: тип неисправности не подходит двигателю'
+    : ['RECORDING_FAILED', 'DATA_INCONSISTENT'].includes(state) ? 'Состояние двигателя не оценено'
+    : 'Дефект уверенно не установлен';
+  const mismatch = decision.engine_fault_mismatch;
+  const details = mismatch ? `<div class="warning-banner">${esc(mismatch.message)} Нормативы другого двигателя не применяются. Повторите проверку или проведите дефектовку; заявка не создаётся.</div>` : '';
+  const warning = state === 'WARNING_ANOMALY'
+    ? `<div class="warning-banner">Запись с предупреждением. Заявка возможна только после явного подтверждения механика.</div>` : '';
   addCard(`<h2>${esc(title)}</h2><div>${esc(d.vehicle_id)} · ${esc(d.session_id)} · ${esc(d.engine_model)}</div>
     <div class="metrics"><div class="metric">score<strong>${fmt(ml.anomaly_score)}</strong></div><div class="metric">confidence<strong>${fmt(ml.confidence)}</strong></div><div class="metric">запись<strong>${esc(ml.signal_quality)}</strong></div></div>
+    ${details}${warning}
     <div class="reasons">Вердикт ML — вероятное отклонение, не окончательный диагноз. Решение о выпуске в рейс принимает специалист.</div>`, cls);
 }
 function historyCard(data) {
@@ -89,18 +102,33 @@ function draftCard(d) {
   const t = d.ticket;
   const operations = t.operations.map((op, i) => `<li><label><input type="checkbox" data-draft="${esc(d.draft_id)}" data-step="${i + 1}"> ${esc(op)}</label></li>`).join('');
   const refs = t.references.map(r => `${esc(r.manual)}, PDF стр. ${r.pdf_page}`).join('<br>');
-  const card = addCard(`<h3>Проект заявки · ${esc(d.draft_id)}</h3><strong>${esc(t.vehicle_id)} · ${esc(t.session_id)} · ${esc(t.anomaly_type)} · ${esc(t.urgency)}</strong><p>${esc(t.conclusion)}</p>
+  const urgency = `<label class="urgency">Приоритет
+    <select id="urgency-${esc(d.draft_id)}">
+      ${['low','medium','high'].map(value => `<option value="${value}" ${t.urgency === value ? 'selected' : ''}>${value === 'low' ? 'low — проверка на следующей проверке' : value === 'medium' ? 'medium — дефектовка на ближайшем ТО' : 'high — дефектовка до выпуска в рейс'}</option>`).join('')}
+    </select></label>`;
+  const ack = d.requires_warning_ack
+    ? `<div class="warning-banner"><label><input type="checkbox" id="ack-${esc(d.draft_id)}"> Я ознакомлен с предупреждением о качестве записи и подтверждаю заявку сознательно</label></div>`
+    : '';
+  const card = addCard(`<h3>Проект заявки на ремонт · ${esc(d.draft_id)}</h3><strong>${esc(t.vehicle_id)} · ${esc(t.session_id)} · ${esc(t.anomaly_type)} · ${esc(t.urgency)}</strong><p>${esc(t.conclusion)}</p>
+    ${ack}${urgency}
     <ol class="steps">${operations}</ol><div class="references">${refs}</div><details class="reasons"><summary>На чём основан приоритет</summary>${d.urgency_reasons.map(esc).join('<br>')}</details>
-    <div class="draft-actions"><button class="primary" id="confirm-${esc(d.draft_id)}">Подтвердить и отправить</button></div><div id="result-${esc(d.draft_id)}"></div>`);
+    <div class="draft-actions"><button class="primary" id="confirm-${esc(d.draft_id)}" ${d.requires_warning_ack ? 'disabled' : ''}>Подтвердить и отправить</button></div><div id="result-${esc(d.draft_id)}"></div>`);
   card.querySelectorAll('input[data-step]').forEach(box => box.addEventListener('change', () => api(`/api/drafts/${d.draft_id}/steps`, {method:'POST', body:JSON.stringify({step:Number(box.dataset.step),done:box.checked})}).catch(e => toast(e.message))));
-  $(`confirm-${d.draft_id}`).addEventListener('click', event => submitDraft(d.draft_id, event.currentTarget));
+  const ackBox = $(`ack-${d.draft_id}`);
+  if (ackBox) ackBox.addEventListener('change', () => { const button = $(`confirm-${d.draft_id}`); if (button) button.disabled = !ackBox.checked; });
+  $(`confirm-${d.draft_id}`).addEventListener('click', event => submitDraft(d, event.currentTarget));
 }
-async function submitDraft(id, button) {
+async function submitDraft(d, button) {
+  const ackBox = $(`ack-${d.draft_id}`);
+  if (d.requires_warning_ack && !ackBox?.checked) return toast('Подтвердите предупреждение о качестве записи');
   button.disabled = true; button.textContent = 'Отправляем…';
   try {
-    await api(`/api/drafts/${id}/confirm`, {method: 'POST'});
-    const result = await api(`/api/drafts/${id}/submit`, {method: 'POST'});
-    $(`result-${id}`).innerHTML = `<div class="ticket-success">✓ Заявка создана: <strong>${esc(result.ticket_id)}</strong></div>`;
+    const urgency = $(`urgency-${d.draft_id}`)?.value || d.ticket.urgency;
+    await api(`/api/drafts/${d.draft_id}/confirm`, {method: 'POST', body: JSON.stringify({
+      urgency, warning_acknowledged: Boolean(ackBox?.checked),
+    })});
+    const result = await api(`/api/drafts/${d.draft_id}/submit`, {method: 'POST'});
+    $(`result-${d.draft_id}`).innerHTML = `<div class="ticket-success">✓ Заявка создана: <strong>${esc(result.ticket_id)}</strong></div>`;
     button.textContent = 'Отправлено';
   } catch (error) {button.disabled = false; button.textContent = 'Подтвердить и отправить'; toast(error.message);}
 }

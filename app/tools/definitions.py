@@ -51,7 +51,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "draft_ticket",
-            "description": "Сформировать, но НЕ отправить проект заявки с проверенными ссылками.",
+            "description": "Сформировать, но НЕ отправить проект заявки только на ремонт или обслуживание с проверенными ссылками. Осмотр и проверка заявкой не являются.",
             "parameters": _obj({
                 "vehicle_id": {"type": "string"}, "session_id": {"type": "string"},
                 "conclusion": {"type": "string", "minLength": 1},

@@ -59,7 +59,9 @@ def main(out_dir: Path | str = "data/demo"):
             })
         vehicles.append({
             "vehicle_id": vehicle_id, "make": make, "model": model,
-            "engine_model": engine, "sessions": sessions,
+            "engine_model": engine,
+            "fuel": "дизель" if engine.startswith("ЯМЗ") else "бензин",
+            "sessions": sessions,
         })
     (out / "vehicles.json").write_text(
         json.dumps({"synthetic": True, "vehicles": vehicles}, ensure_ascii=False, indent=2),

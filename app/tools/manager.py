@@ -10,6 +10,7 @@ from app.integrations.clients import MLClient, ToirClient
 from app.policy import calculate_priority, decide
 from app.rag.retriever import ManualRetriever
 from app.storage import Storage, utcnow
+from app.tickets import has_repair_action
 from app.vehicle_store import VehicleStore
 
 
@@ -85,7 +86,7 @@ class ToolManager:
                 return cached
         vehicle = self.vehicles.get(vehicle_id)
         ml = await self.ml.diagnose(vehicle_id, session_id)
-        decision = decide(ml, self.settings)
+        decision = decide(ml, self.settings, vehicle)
         result = {
             "vehicle_id": vehicle_id, "session_id": session_id,
             "engine_model": vehicle["engine_model"], "ml": ml.model_dump(),
@@ -159,11 +160,21 @@ class ToolManager:
         gate = diagnosis["decision"]
         if not gate["can_create_ticket"]:
             code = "CONFIDENCE_GATE_BLOCKED"
+            message = "Текущий вердикт не допускает создание заявки"
             if gate["state"] == "RECORDING_FAILED":
                 code = "RECORDING_GATE_BLOCKED"
+                message = "Запись непригодна: заявка запрещена, требуется повторный замер"
             elif gate["state"] == "NORMAL":
                 code = "NOT_ANOMALY"
-            raise ToolError(code, "Текущий вердикт не допускает создание заявки")
+                message = "Отклонений не обнаружено: заявка не требуется"
+            elif gate["state"] == "MODEL_DATA_MISMATCH":
+                code = "MODEL_DATA_MISMATCH"
+                details = gate.get("engine_fault_mismatch") or {}
+                message = details.get(
+                    "message",
+                    "Тип неисправности не подходит двигателю: это ошибка модели, заявка запрещена",
+                )
+            raise ToolError(code, message)
 
         engine = diagnosis["engine_model"]
         normalized_refs = []
@@ -178,6 +189,13 @@ class ToolManager:
             chunk_ids.append(chunk["chunk_id"])
             normalized_refs.append({"manual": chunk["document"], "pdf_page": chunk["pdf_page"]})
         self.retriever.verify_operations(conversation_id, chunk_ids, data.operations)
+        if not has_repair_action(data.operations):
+            raise ToolError(
+                "INSPECTION_ONLY",
+                "Найденная процедура — осмотр или проверка, а не ремонт. "
+                "Заявка в ТОиР не создаётся: выполните осмотр по чек-листу и оформите "
+                "ремонт после результатов, если он потребуется.",
+            )
 
         ml = MLDiagnosis.model_validate(diagnosis["ml"])
         urgency, reasons, _ = calculate_priority(ml)
@@ -188,12 +206,17 @@ class ToolManager:
             spare_parts=data.spare_parts, references=normalized_refs,
         )
         draft = self.storage.create_draft(
-            conversation_id, payload.model_dump(), reasons, self.settings.draft_ttl_minutes
+            conversation_id, payload.model_dump(), reasons, self.settings.draft_ttl_minutes,
+            warnings=gate.get("reason_codes", []),
+            requires_warning_ack=bool(gate.get("requires_warning_ack")),
         )
         return draft
 
-    def confirm_ticket(self, draft_id: str) -> dict[str, Any]:
-        return self.storage.confirm_draft(draft_id)
+    def confirm_ticket(
+        self, draft_id: str, urgency: str | None = None,
+        warning_acknowledged: bool = False,
+    ) -> dict[str, Any]:
+        return self.storage.confirm_draft(draft_id, urgency, warning_acknowledged)
 
     async def submit_ticket(self, draft_id: str) -> dict[str, Any]:
         existing = self.storage.ticket_by_draft(draft_id)
@@ -256,7 +279,7 @@ class ToolManager:
                 ml = MLDiagnosis.model_validate(diagnosis["ml"])
                 if decision["state"] == "NORMAL":
                     state, reason = "normal", "Отклонений в последней записи не обнаружено"
-                elif decision["state"] == "PROBABLE_ANOMALY":
+                elif decision["state"] in {"PROBABLE_ANOMALY", "WARNING_ANOMALY"}:
                     priority, _, _ = calculate_priority(ml)
                     score = ml.anomaly_score or 0.0
                     if priority == "high":
@@ -264,6 +287,10 @@ class ToolManager:
                     else:
                         state = "attention"
                     reason = f"{ml.anomaly_title}; приоритет {priority}"
+                    if decision["state"] == "WARNING_ANOMALY":
+                        reason += "; требуется подтверждение предупреждения"
+                elif decision["state"] == "MODEL_DATA_MISMATCH":
+                    state, reason = "quarantine", "Ошибка модели: тип неисправности не подходит двигателю"
                 elif decision["state"] in {"RECORDING_FAILED", "DATA_INCONSISTENT"}:
                     state, reason = "quarantine", "Нет пригодной диагностики; состояние не оценено"
                 else:

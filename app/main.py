@@ -31,6 +31,11 @@ class StepRequest(BaseModel):
     done: bool
 
 
+class ConfirmRequest(BaseModel):
+    urgency: str | None = None
+    warning_acknowledged: bool = False
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -122,9 +127,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await request.app.state.tools.fleet_summary(refresh)
 
     @app.post("/api/drafts/{draft_id}/confirm")
-    def confirm(draft_id: str, request: Request):
-        draft = request.app.state.tools.confirm_ticket(draft_id)
-        return {"draft_id": draft_id, "status": draft["status"]}
+    def confirm(draft_id: str, request: Request, payload: ConfirmRequest | None = None):
+        draft = request.app.state.tools.confirm_ticket(
+            draft_id,
+            urgency=payload.urgency if payload else None,
+            warning_acknowledged=payload.warning_acknowledged if payload else False,
+        )
+        return {
+            "draft_id": draft_id,
+            "status": draft["status"],
+            "ticket": draft["ticket"],
+            "requires_warning_ack": draft["requires_warning_ack"],
+            "warning_acknowledged": draft["warning_acknowledged"],
+        }
 
     @app.post("/api/drafts/{draft_id}/submit")
     async def submit(draft_id: str, request: Request):
