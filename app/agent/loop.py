@@ -74,6 +74,12 @@ class AgentOrchestrator:
                 reply = assistant.get("content") or "Нет ответа модели."
                 if hard_safe_reply:
                     reply = hard_safe_reply
+                elif not evidence and not self._allows_reply_without_manual(message, events):
+                    reply = (
+                        "Подтверждённый фрагмент руководства не получен, поэтому технический "
+                        "ответ модели не показан. Уточните вопрос для повторного поиска или "
+                        "выполните дефектовку. Нормативы другого двигателя не применяются."
+                    )
                 elif evidence:
                     valid = self._validate_citations(reply, evidence)
                     if not valid:
@@ -115,6 +121,8 @@ class AgentOrchestrator:
                             hard_safe_reply = LocalAgent.diagnosis_text(result["data"])
                     elif name == "search_manual":
                         evidence.extend(result["data"]["chunks"])
+                    elif name == "record_inspection":
+                        cards.append({"kind": "inspection", "data": result["data"]})
                     elif name == "draft_ticket":
                         cards.append({"kind": "draft", "data": result["data"]})
                     elif name == "submit_ticket":
@@ -133,12 +141,41 @@ class AgentOrchestrator:
         }
 
     @staticmethod
+    def _allows_reply_without_manual(message: str, events: list[dict]) -> bool:
+        service_messages = {
+            "привет", "здравствуйте", "добрый день", "спасибо", "благодарю",
+            "помощь", "help", "что ты умеешь", "кто ты",
+        }
+        normalized = re.sub(r"[\s!?.]+", " ", message.lower()).strip()
+        if normalized in service_messages:
+            return True
+        structured_tools = {
+            "run_diagnosis", "record_inspection", "draft_ticket", "submit_ticket",
+            "get_vehicle_history", "fleet_summary",
+        }
+        return any(event["ok"] and event["name"] in structured_tools for event in events)
+
+    @staticmethod
     def _validate_citations(reply: str, evidence: list[dict]) -> bool:
-        citations = re.findall(r"PDF\s+стр\.?\s*(\d+)", reply, flags=re.IGNORECASE)
-        if not citations:
+        citations = list(re.finditer(
+            r"(?P<manual>[^;\n]+?),\s*PDF\s+стр\.?\s*(?P<page>\d+)",
+            reply, flags=re.IGNORECASE,
+        ))
+        all_pages = re.findall(r"PDF\s+стр\.?\s*(\d+)", reply, flags=re.IGNORECASE)
+        if len(citations) != len(all_pages):
             return False
-        pages = {str(c["pdf_page"]) for c in evidence}
-        return all(page in pages for page in citations)
+        allowed = {(str(c["manual"]).strip(), str(c["pdf_page"])) for c in evidence}
+        found = False
+        for citation in citations:
+            found = True
+            manual = citation.group("manual").strip()
+            manual = re.sub(
+                r"^(?:источник(?:ы)?|документ)\s*:\s*", "", manual,
+                flags=re.IGNORECASE,
+            ).strip()
+            if (manual, citation.group("page")) not in allowed:
+                return False
+        return found
 
     @staticmethod
     def _sources(evidence: list[dict]) -> str:
