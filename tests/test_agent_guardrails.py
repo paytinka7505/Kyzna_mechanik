@@ -89,6 +89,14 @@ def test_citation_requires_exact_document_and_page_pair():
     assert AgentOrchestrator._validate_citations("PDF стр. 31", evidence)
     ambiguous = evidence + [{"manual": "Другое руководство", "pdf_page": 31, "chunk_id": "two"}]
     assert not AgentOrchestrator._validate_citations("PDF стр. 31", ambiguous)
+
+    multiline = evidence + [{"manual": "Второе руководство", "pdf_page": 32, "chunk_id": "three"}]
+    assert AgentOrchestrator._validate_citations(
+        "Ответ.\n\n**Источники**\n"
+        "- Правильное руководство, PDF стр. 31\n"
+        "- Второе руководство, PDF стр. 32",
+        multiline,
+    )
     assert AgentOrchestrator._validate_citations(
         "Source: Правильное руководство, PDF page 31", evidence,
     )
