@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     rag_min_score: float = 0.12
     rag_min_coverage: float = 0.34
     public_quote_max_chars: int = 300
-    max_llm_calls_per_action: int = 4
-    max_tool_calls_per_action: int = 8
+    max_llm_calls_per_action: int = 8
+    max_tool_calls_per_action: int = 16
     draft_ttl_minutes: int = 15
 
 
