@@ -9,6 +9,7 @@ from app.agent.local import LocalAgent
 from app.agent.prompts import SYSTEM_PROMPT
 from app.config import Settings
 from app.domain import ToolError
+from app.rag.fault_queries import procedure_query
 from app.tools.definitions import TOOLS
 from app.tools.manager import ToolManager
 
@@ -88,9 +89,10 @@ class AgentOrchestrator:
             f"{RESPONSE_MODE_GUIDANCE[response_mode]} "
             "Язык интерфейса и обязательный язык всего ответа: "
             f"{LANGUAGE_NAMES.get(language, LANGUAGE_NAMES['en'])} ({language}). "
-            "Не используй внутренние коды решений. Выполняй не более двух успешных "
-            "вызовов search_manual на один ответ и после получения достаточных фрагментов "
-            "сразу переходи к ответу."
+            "Не используй внутренние коды решений. Формулируй query для search_manual "
+            "по-русски, даже если ответ нужен на другом языке. Выполняй не более двух "
+            "успешных вызовов search_manual на один ответ и после получения достаточных "
+            "фрагментов сразу переходи к ответу."
         )
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -105,6 +107,7 @@ class AgentOrchestrator:
         search_budget_notice = False
         call_budget = self.settings.max_llm_calls_per_action
         for call_index in range(call_budget):
+            server_search_notes = []
             force_final = bool(evidence) and call_index == call_budget - 1
             if force_final:
                 messages.append({
@@ -185,6 +188,35 @@ class AgentOrchestrator:
                             "UNCERTAIN", "INSUFFICIENT_CONFIDENCE",
                         }:
                             hard_safe_reply = safe_diagnosis_text(result["data"], language)
+                        elif result["data"]["decision"].get("can_describe_defect"):
+                            target_query = procedure_query(
+                                result["data"]["engine_model"],
+                                result["data"]["ml"]["anomaly_type"],
+                            )
+                            targeted = await self.tools.dispatch(
+                                "search_manual",
+                                {
+                                    "engine": result["data"]["engine_model"],
+                                    "query": target_query,
+                                    "top_k": 3,
+                                },
+                                conversation_id, vehicle_id,
+                            )
+                            events.append({
+                                "name": "search_manual",
+                                "ok": targeted["ok"],
+                                "source": "diagnosis",
+                            })
+                            if targeted["ok"]:
+                                evidence.extend(targeted["data"]["chunks"])
+                                server_search_notes.append(
+                                    "Серверный поиск по коду диагноза уже нашёл:\n"
+                                    + "\n".join(
+                                        f"- {chunk['manual']}, PDF стр. "
+                                        f"{chunk['pdf_page']}: {chunk['excerpt'][:500]}"
+                                        for chunk in targeted["data"]["chunks"]
+                                    )
+                                )
                     elif name == "search_manual":
                         manual_searches += 1
                         evidence.extend(result["data"]["chunks"])
@@ -202,6 +234,8 @@ class AgentOrchestrator:
                     "role": "tool", "tool_call_id": call["id"],
                     "content": json.dumps(result, ensure_ascii=False),
                 })
+            for note in server_search_notes:
+                messages.append({"role": "system", "content": note})
             if manual_searches >= 2 and not search_budget_notice:
                 search_budget_notice = True
                 messages.append({
