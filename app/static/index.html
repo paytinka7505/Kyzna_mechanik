@@ -15,7 +15,7 @@
     </div>
     <div>
       <div class="brand" data-i18n="appName">Цифровой механик</div>
-      <div class="subtitle" data-i18n="appSubtitle">Вердикт → проверка по руководству → заявка</div>
+      <div class="subtitle" data-i18n="appSubtitle">От вердикта до заявки</div>
     </div>
   </div>
   <div class="topbar-controls">
@@ -31,8 +31,8 @@
     <div class="agent-status" aria-label="Режим агента">
       <span class="agent-spark" aria-hidden="true">✦</span>
       <span class="agent-copy">
-        <span class="agent-caption" data-i18n="agentMode">Режим ИИ</span>
-        <strong id="modeBadge">LLM agent</strong>
+        <span id="modeBadge" class="agent-caption" data-i18n="yourAi">Твой ИИ</span>
+        <strong data-i18n="agentPartner">Агент-напарник</strong>
       </span>
     </div>
   </div>
@@ -62,17 +62,21 @@
     </section>
 
     <div class="quick-actions">
-      <button data-command="Покажи историю и график" data-i18n="history">История</button>
+      <button data-command="Покажи историю проверок" data-i18n="history">История</button>
       <button data-inspection="mismatch" data-i18n="marksMismatch">Метки не совпали</button>
       <button data-inspection="match" data-i18n="marksMatch">Метки совпали</button>
       <button data-command="Оформи заявку на ремонт" data-i18n="draftTicket">Проект заявки на ремонт</button>
       <button data-command="Можно ли своим ходом перегнать машину на базу?" data-i18n="towQuestion">Можно ли перегнать?</button>
     </div>
     <form id="chatForm" class="composer">
-      <select id="detailMode" class="detail-select" title="Подробность ответа" aria-label="Подробность ответа">
-        <option value="brief" data-i18n="brief">Кратко</option>
-        <option value="detailed" data-i18n="detailed">Подробно</option>
-      </select>
+      <label class="response-mode" for="detailMode">
+        <span data-i18n="responseMode">Режим ответа</span>
+        <select id="detailMode" class="detail-select" title="Режим ответа" aria-label="Режим ответа">
+          <option value="brief" data-i18n="brief">Кратко</option>
+          <option value="detailed" data-i18n="detailed">Подробно</option>
+          <option value="planning" data-i18n="planningMode">Планирование</option>
+        </select>
+      </label>
       <textarea id="messageInput" rows="2" placeholder="Вопрос по руководству…" data-i18n-placeholder="questionPlaceholder" required></textarea>
       <button id="voiceButton" class="icon-button voice-button" type="button" title="Голосовой ввод" aria-label="Голосовой ввод" aria-pressed="false">
         <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="12" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
@@ -82,6 +86,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Zm3 8h14"/></svg>
       </button>
     </form>
+    <div id="detailHint" class="detail-hint" aria-live="polite"></div>
     <div id="voiceStatus" class="voice-status" role="status" hidden></div>
   </section>
 
@@ -94,12 +99,21 @@
       <button id="refreshFleet" data-i18n="refresh">Обновить</button>
     </div>
     <div class="fleet-toolbar">
-      <label for="fleetSort" data-i18n="sortByState">Сортировка по состоянию</label>
-      <select id="fleetSort">
-        <option value="quarantine" data-i18n="sortQuarantine">Карантин → внимание → норма</option>
-        <option value="attention" data-i18n="sortAttention">Внимание → карантин → норма</option>
-        <option value="normal" data-i18n="sortNormal">Норма → внимание → карантин</option>
-      </select>
+      <label class="fleet-search" for="fleetSearch">
+        <span data-i18n="searchByName">Поиск по названию</span>
+        <input id="fleetSearch" type="search" autocomplete="off" placeholder="Марка, модель или номер ТС" data-i18n-placeholder="searchPlaceholder">
+      </label>
+      <div class="fleet-marks-wrap">
+        <span class="fleet-marks-label" data-i18n="stateMarks">Метки состояния</span>
+        <div id="fleetMarks" class="fleet-marks" role="group" aria-label="Метки состояния">
+          <button type="button" class="mark-chip active" data-fleet-mark="all"><span data-i18n="markAll">Все</span><b data-fleet-count="all">0</b></button>
+          <button type="button" class="mark-chip" data-fleet-mark="repair"><span data-i18n="inRepair">В ремонте</span><b data-fleet-count="repair">0</b></button>
+          <button type="button" class="mark-chip" data-fleet-mark="quarantine"><span data-i18n="quarantine">Аварийное</span><b data-fleet-count="quarantine">0</b></button>
+          <button type="button" class="mark-chip" data-fleet-mark="unrated"><span data-i18n="unrated">Нет оценки</span><b data-fleet-count="unrated">0</b></button>
+          <button type="button" class="mark-chip" data-fleet-mark="attention"><span data-i18n="attention">С дефектами</span><b data-fleet-count="attention">0</b></button>
+          <button type="button" class="mark-chip" data-fleet-mark="normal"><span data-i18n="normal">Хорошее</span><b data-fleet-count="normal">0</b></button>
+        </div>
+      </div>
     </div>
     <div id="fleetCounts" class="count-grid"></div>
     <div id="fleetList" class="fleet-list"></div>

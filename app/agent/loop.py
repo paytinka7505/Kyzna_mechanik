@@ -13,6 +13,37 @@ from app.tools.definitions import TOOLS
 from app.tools.manager import ToolManager
 
 
+RESPONSE_MODE_GUIDANCE = {
+    "brief": (
+        "Формат ответа: КРАТКО. Начни с прямого ответа или вердикта. Затем дай не более "
+        "четырёх ключевых шагов. При вопросе к руководству вызывай search_manual с top_k=2. "
+        "Не повторяй вводные и не пересказывай полную процедуру. Обязательные предупреждения, "
+        "ограничения безопасности и точные ссылки сохраняй."
+    ),
+    "detailed": (
+        "Формат ответа: ПОДРОБНО. Сначала дай прямой ответ. Затем раскрой: что обнаружено; "
+        "почему это важно; проверку или действия; риск и условия применимости; следующий шаг. "
+        "При вопросе к руководству вызывай search_manual с top_k=4. Приводи полный применимый "
+        "порядок действий и объясняй термины, но не добавляй сведений, которых нет в источнике. "
+        "Для простой служебной команды не создавай искусственно длинный ответ."
+    ),
+    "planning": (
+        "Формат ответа: ПЛАНИРОВАНИЕ РЕМОНТА. При выбранном ТС сначала вызови run_diagnosis, "
+        "если диагноз текущего действия ещё не получен. Затем найди процедуру через search_manual "
+        "с top_k=5; при необходимости сделай второй поиск с top_k=5 по деталям, крепежу или "
+        "расходным материалам. Составь упорядоченный план этапами: подготовка и безопасность; "
+        "проверка; работы и замены в порядке зависимостей; детали и материалы; контроль после "
+        "ремонта. Оформи итог таблицей: №; работа или замена; необходимые детали; зависимость "
+        "от предыдущего шага; источник и PDF-страница. Первый шаг должен быть выполнимым "
+        "действием, а не догадкой о неисправности. Перечень деталей, количество и очерёдность "
+        "замен приводи только если это прямо подтверждено фрагментом; "
+        "иначе напиши «в подтверждённом фрагменте не указано» и предложи дефектовку. Не создавай "
+        "черновик или заявку без отдельной команды механика. Если применимой процедуры нет, "
+        "не придумывай план: честно объясни пробел и конкретное действие вне продукта."
+    ),
+}
+
+
 class AgentOrchestrator:
     def __init__(self, settings: Settings, tools: ToolManager):
         self.settings = settings
@@ -39,10 +70,12 @@ class AgentOrchestrator:
     async def _llm_loop(
         self, conversation_id, vehicle_id, session_id, message, detail_mode, language="ru"
     ):
+        response_mode = detail_mode if detail_mode in RESPONSE_MODE_GUIDANCE else "brief"
         context = (
             f"Серверный контекст: vehicle_id={vehicle_id}, session_id={session_id}. "
-            "Если engine нужен инструменту, сначала получи карточку ТС. Режим ответа: "
-            f"{detail_mode}. Язык интерфейса и обязательный язык всего ответа: "
+            "Если engine нужен инструменту, сначала получи карточку ТС. "
+            f"{RESPONSE_MODE_GUIDANCE[response_mode]} "
+            "Язык интерфейса и обязательный язык всего ответа: "
             f"{LANGUAGE_NAMES.get(language, LANGUAGE_NAMES['en'])} ({language}). "
             "Не используй внутренние коды решений."
         )
@@ -96,7 +129,7 @@ class AgentOrchestrator:
                         except ToolError:
                             reply = localized_message("unverified_number", language) + self._sources(evidence, language)
                         else:
-                            reply += "\n\n" + self._sources(evidence, language)
+                            reply = self._ensure_sources(reply, evidence, language)
                 return {"reply": reply, "cards": cards, "tool_events": events, "planner": "llm"}
             if len(events) + len(calls) > self.settings.max_tool_calls_per_action:
                 break
@@ -188,3 +221,22 @@ class AgentOrchestrator:
         }
         title, page = labels.get(language, labels["en"])
         return title + ": " + "; ".join(f"{m}, {page} {p}" for m, p in sorted(unique))
+
+    @classmethod
+    def _ensure_sources(cls, reply: str, evidence: list[dict], language: str) -> str:
+        """Guarantee a final source section without duplicating a model-created one."""
+        expected = {(str(c["manual"]).lower(), str(c["pdf_page"])) for c in evidence}
+        tail = reply.rstrip()[-1000:].lower()
+        has_heading = bool(re.search(
+            r"(?im)^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:источник|sources?|स्रोत)", tail
+        ))
+        def pair_present(manual: str, page: str) -> bool:
+            return manual in tail and any(
+                f"{label} {page}" in tail
+                for label in ("стр.", "page", "पृष्ठ")
+            )
+
+        has_all_pairs = all(pair_present(manual, page) for manual, page in expected)
+        if has_heading and has_all_pairs:
+            return reply.rstrip()
+        return reply.rstrip() + "\n\n" + cls._sources(evidence, language)

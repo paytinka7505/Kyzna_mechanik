@@ -36,7 +36,7 @@ class LocalAgent:
                 cards, events,
             )
 
-        if "истори" in text or "график" in text or "раньше" in text:
+        if "истори" in text or "раньше" in text:
             if not vehicle_id:
                 return self._result("Сначала выберите ТС.", cards, events)
             result = await call("get_vehicle_history", {"vehicle_id": vehicle_id})
@@ -76,10 +76,16 @@ class LocalAgent:
                 code = diagnosis["ml"]["anomaly_type"]
                 query = procedure_query(diagnosis["engine_model"], code)
                 found = await call("search_manual", {
-                    "engine": diagnosis["engine_model"], "query": query, "top_k": 2,
+                    "engine": diagnosis["engine_model"], "query": query,
+                    "top_k": 5 if detail_mode == "planning" else 2,
                 })
                 if found["ok"]:
-                    reply += "\n\n" + self.manual_answer(found["data"], detailed=detail_mode == "detailed")
+                    if detail_mode == "planning":
+                        reply += "\n\n" + self.planning_answer(found["data"])
+                    else:
+                        reply += "\n\n" + self.manual_answer(
+                            found["data"], detailed=detail_mode == "detailed"
+                        )
                 else:
                     reply += "\n\nПодходящей процедуры в руководстве не найдено. Рекомендую дефектовку."
             return self._result(reply, cards, events)
@@ -167,7 +173,8 @@ class LocalAgent:
         if "перегн" in text or "своим ходом" in text:
             query = "ограничения эксплуатации перегон своим ходом безопасность повреждение"
         found = await call("search_manual", {
-            "engine": vehicle["engine_model"], "query": query, "top_k": 4,
+            "engine": vehicle["engine_model"], "query": query,
+            "top_k": 5 if detail_mode == "planning" else 4,
         })
         if not found["ok"]:
             return self._result(
@@ -181,10 +188,12 @@ class LocalAgent:
                 "Прямого общего разрешения на перегон при любой аномалии в найденном фрагменте нет. "
                 "Отсутствие запрета не считаю разрешением; решение принимает главный механик/ОТК.\n\n"
             )
-        return self._result(
-            prefix + self.manual_answer(found["data"], detailed=detail_mode == "detailed"),
-            cards, events,
+        answer = (
+            self.planning_answer(found["data"])
+            if detail_mode == "planning"
+            else self.manual_answer(found["data"], detailed=detail_mode == "detailed")
         )
+        return self._result(prefix + answer, cards, events)
 
     @staticmethod
     def diagnosis_text(data: dict[str, Any]) -> str:
@@ -315,6 +324,86 @@ class LocalAgent:
                 lines.append("⚠ OCR этой страницы ещё требует визуальной сверки с PDF.")
             lines.append(f"Источник: {chunk['manual']}, PDF стр. {chunk['pdf_page']}.")
         lines.append("Ограничение: окончательный диагноз и выпуск в рейс определяет специалист после осмотра.")
+        lines.append(self.source_summary(chunks))
+        return "\n".join(lines)
+
+    @staticmethod
+    def source_summary(chunks: list[dict[str, Any]]) -> str:
+        unique = {(chunk["manual"], chunk["pdf_page"]) for chunk in chunks}
+        sources = "; ".join(
+            f"{manual}, PDF стр. {page}" for manual, page in sorted(unique)
+        )
+        return f"**Источники:** {sources}"
+
+    def planning_answer(self, data: dict[str, Any]) -> str:
+        """Build an honest, source-ordered plan without inventing parts or dependencies."""
+        requested = data["chunks"][:4]
+        chunks = []
+        seen = set()
+        for chunk in requested:
+            identity = (chunk["manual"], chunk["pdf_page"])
+            if identity in seen and not chunk.get("continuation"):
+                continue
+            seen.add(identity)
+            chunks.append(chunk)
+
+        lines = [
+            "## План ремонта по подтверждённому руководству",
+            "Это предварительная последовательность, а не окончательное назначение замен.",
+        ]
+        if data.get("demo"):
+            lines.append(
+                "⚠ ДЕМО: план построен по синтетическому учебному тексту, "
+                "а не по реальному ремонтному нормативу."
+            )
+        if any(chunk.get("needs_visual_verification") for chunk in chunks):
+            lines.append(
+                "⚠ Часть страниц требует визуальной сверки с PDF. "
+                "До сверки не заказывайте детали и не создавайте заявку."
+            )
+
+        replacement_steps = []
+        for number, chunk in enumerate(chunks, start=1):
+            section = chunk["section"] or "Проверка узла"
+            lines.append(f"### Этап {number}. {section}")
+            steps = self.extract_steps(chunk["excerpt"])
+            if not steps:
+                steps = self.extract_operations(chunk["excerpt"])
+            if not steps:
+                quote = self.safe_quote(chunk["excerpt"], 800)
+                steps = [quote] if quote else ["В найденном фрагменте нет пошагового описания."]
+            lines.extend(f"- {step}" for step in steps)
+            replacement_steps.extend(
+                step for step in steps
+                if any(marker in step.lower() for marker in ("замен", "установ", "отрегулир"))
+            )
+            lines.append(f"Источник этапа: {chunk['manual']}, PDF стр. {chunk['pdf_page']}.")
+
+        lines.append("### Детали и материалы")
+        if replacement_steps:
+            lines.append(
+                "Работы с заменой или регулировкой приведены выше в порядке руководства. "
+                "Не переносите их в заявку без проверки фактического состояния узла."
+            )
+        else:
+            lines.append(
+                "Явная замена детали в подтверждённом фрагменте не указана. "
+                "Сначала выполните проверку и дефектовку."
+            )
+        lines.append(
+            "Точный перечень деталей, количество, артикулы и совместимость в подтверждённом "
+            "фрагменте не указаны. Подбирать и заказывать их без дефектовки нельзя."
+        )
+        lines.append("### Контроль результата")
+        lines.append(
+            "После работ повторно проверьте узел и запишите результат осмотра. "
+            "Решение о выпуске автомобиля принимает механик или ОТК."
+        )
+        lines.append(
+            "Ограничение: местоположение деталей, момент затяжки и порядок операций "
+            "применяются только по указанным страницам руководства этого двигателя."
+        )
+        lines.append(self.source_summary(chunks))
         return "\n".join(lines)
 
     @staticmethod

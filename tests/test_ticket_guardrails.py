@@ -109,6 +109,39 @@ class TimingML(FakeML):
     confidence = 0.86
 
 
+def test_local_planning_mode_builds_source_ordered_plan(settings, vehicles, storage, retriever):
+    async def scenario():
+        tools = manager(settings, vehicles, storage, retriever)
+        agent = LocalAgent(tools)
+        result = await agent.handle(
+            "plan", "А002АА777", "S-02-01",
+            "турбокомпрессор наддув осмотр смазка", detail_mode="planning",
+        )
+        assert "## План ремонта по подтверждённому руководству" in result["reply"]
+        assert "### Этап 1." in result["reply"]
+        assert "### Детали и материалы" in result["reply"]
+        assert "### Контроль результата" in result["reply"]
+        assert "Источник этапа:" in result["reply"]
+        assert "не указаны" in result["reply"]
+        assert result["reply"].rstrip().splitlines()[-1].startswith("**Источники:**")
+        assert not any(card["kind"] == "draft" for card in result["cards"])
+    asyncio.run(scenario())
+
+
+def test_local_detail_mode_changes_depth_of_manual_answer(settings, vehicles, storage, retriever):
+    tools = manager(settings, vehicles, storage, retriever)
+    agent = LocalAgent(tools)
+    chunks = retriever.search("ЯМЗ-236М2", "турбокомпрессор наддув осмотр смазка", 4)
+    data = {"chunks": chunks, "demo": True}
+
+    brief = agent.manual_answer(data, detailed=False)
+    detailed = agent.manual_answer(data, detailed=True)
+
+    assert detailed.count("Источник:") > brief.count("Источник:")
+    assert len(detailed) > len(brief)
+    assert detailed.rstrip().splitlines()[-1].startswith("**Источники:**")
+
+
 def test_f08_adjustment_requires_saved_mismatched_marks(settings, vehicles, storage, retriever):
     async def scenario():
         tools = manager(settings, vehicles, storage, retriever, TimingML())
@@ -129,6 +162,22 @@ def test_f08_adjustment_requires_saved_mismatched_marks(settings, vehicles, stor
         tools.confirm_ticket(draft["draft_id"])
         ticket = await tools.submit_ticket(draft["draft_id"])
         assert ticket["ticket_id"] == "TKT-0001"
+    asyncio.run(scenario())
+
+
+def test_fleet_counts_separate_emergency_from_unrated(
+    settings, vehicles, storage, retriever,
+):
+    async def scenario():
+        tools = manager(settings, vehicles, storage, retriever)
+        data = await tools.fleet_summary()
+        assert {"normal", "attention", "quarantine", "unrated", "in_repair"} <= data["counts"].keys()
+        assert sum(data["counts"][key] for key in (
+            "normal", "attention", "quarantine", "unrated",
+        )) == 50
+        assert {row["fleet_state"] for row in data["vehicles"]} <= {
+            "normal", "attention", "quarantine", "unrated",
+        }
     asyncio.run(scenario())
 
 

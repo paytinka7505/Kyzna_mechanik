@@ -345,7 +345,10 @@ class ToolManager:
 
         rows = await asyncio.gather(*(latest(v) for v in self.vehicles.vehicles))
         result_rows = []
-        counts = {"normal": 0, "attention": 0, "quarantine": 0, "in_repair": 0}
+        counts = {
+            "normal": 0, "attention": 0, "unrated": 0,
+            "quarantine": 0, "in_repair": 0,
+        }
         for row in rows:
             vehicle = row["vehicle"]
             tickets = self.storage.tickets_for_vehicle(vehicle["vehicle_id"])
@@ -355,7 +358,7 @@ class ToolManager:
             priority = None
             score = -1.0
             if not diagnosis:
-                state, reason = "quarantine", "Диагностика недоступна; состояние не оценено"
+                state, reason = "unrated", "Диагностика недоступна; состояние не оценено"
             else:
                 decision = diagnosis["decision"]
                 ml = MLDiagnosis.model_validate(diagnosis["ml"])
@@ -372,11 +375,11 @@ class ToolManager:
                     if decision["state"] == "WARNING_ANOMALY":
                         reason += "; требуется подтверждение предупреждения"
                 elif decision["state"] == "MODEL_DATA_MISMATCH":
-                    state, reason = "quarantine", "Ошибка модели: тип неисправности не подходит двигателю"
+                    state, reason = "unrated", "Ошибка модели: тип неисправности не подходит двигателю"
                 elif decision["state"] in {"RECORDING_FAILED", "DATA_INCONSISTENT"}:
-                    state, reason = "quarantine", "Нет пригодной диагностики; состояние не оценено"
+                    state, reason = "unrated", "Нет пригодной диагностики; состояние не оценено"
                 else:
-                    state, reason = "attention", "Дефект не установлен; требуется повторный замер"
+                    state, reason = "unrated", "Дефект не установлен; требуется повторный замер"
             counts[state] += 1
             result_rows.append({
                 "vehicle_id": vehicle["vehicle_id"], "make": vehicle["make"],
@@ -386,7 +389,7 @@ class ToolManager:
                 "latest_session_id": diagnosis["session_id"] if diagnosis else None,
                 "_sort_score": score,
             })
-        order = {"quarantine": 0, "attention": 1, "normal": 2}
+        order = {"quarantine": 0, "unrated": 1, "attention": 2, "normal": 3}
         result_rows.sort(key=lambda r: (order[r["fleet_state"]], -r["_sort_score"], r["vehicle_id"]))
         for row in result_rows:
             row.pop("_sort_score", None)

@@ -66,6 +66,17 @@ def test_llm_greeting_does_not_require_manual(
     assert result["reply"] == "Здравствуйте! Чем помочь?"
 
 
+def test_final_source_section_is_guaranteed_without_duplicates():
+    evidence = [{"manual": "Руководство ЯМЗ", "pdf_page": 31, "chunk_id": "one"}]
+    plain = AgentOrchestrator._ensure_sources("Рекомендация", evidence, "ru")
+    assert plain.startswith("Рекомендация")
+    assert plain.rstrip().endswith("Источники: Руководство ЯМЗ, PDF стр. 31")
+
+    with_sources = "Рекомендация\n\n**Источники:** Руководство ЯМЗ, PDF стр. 31"
+    assert AgentOrchestrator._ensure_sources(with_sources, evidence, "ru") == with_sources
+    assert AgentOrchestrator._ensure_sources(with_sources, evidence, "ru").count("Источники") == 1
+
+
 def test_citation_requires_exact_document_and_page_pair():
     evidence = [{"manual": "Правильное руководство", "pdf_page": 31, "chunk_id": "one"}]
     assert AgentOrchestrator._validate_citations(
@@ -78,6 +89,37 @@ def test_citation_requires_exact_document_and_page_pair():
     assert AgentOrchestrator._validate_citations(
         "Source: Правильное руководство, PDF page 31", evidence,
     )
+
+
+def test_llm_receives_explicit_response_mode_instructions(
+    monkeypatch, settings, vehicles, storage, retriever,
+):
+    settings.agent_mode = "llm"
+    settings.llm_api_key = "test-key"
+    monkeypatch.setattr(FakeAsyncClient, "content", "Hello")
+    monkeypatch.setattr("app.agent.loop.httpx.AsyncClient", FakeAsyncClient)
+    agent = AgentOrchestrator(settings, ToolManager(settings, vehicles, storage, retriever))
+
+    async def ask(mode):
+        return await agent.handle("mode", None, None, "Hello", detail_mode=mode, language="en")
+
+    asyncio.run(ask("brief"))
+    brief_context = FakeAsyncClient.last_payload["messages"][1]["content"]
+    asyncio.run(ask("detailed"))
+    detailed_context = FakeAsyncClient.last_payload["messages"][1]["content"]
+    asyncio.run(ask("planning"))
+    planning_context = FakeAsyncClient.last_payload["messages"][1]["content"]
+
+    assert "Формат ответа: КРАТКО" in brief_context
+    assert "top_k=2" in brief_context
+    assert "Формат ответа: ПОДРОБНО" in detailed_context
+    assert "top_k=4" in detailed_context
+    assert "риск и условия применимости" in detailed_context
+    assert "Формат ответа: ПЛАНИРОВАНИЕ РЕМОНТА" in planning_context
+    assert "top_k=5" in planning_context
+    assert "работы и замены в порядке зависимостей" in planning_context
+    assert "Оформи итог таблицей" in planning_context
+    assert "не создавай черновик или заявку" in planning_context.lower()
 
 
 def test_llm_receives_selected_interface_language(

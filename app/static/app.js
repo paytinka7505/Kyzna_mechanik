@@ -2,7 +2,8 @@ const state = {
   vehicles: [], vehicle: null, config: null,
   conversationId: localStorage.getItem('dm-conversation') || null,
   lang: localStorage.getItem('dm-language') || 'ru',
-  busy: false, fleetData: null, fleetSort: 'quarantine',
+  detailMode: ['brief', 'detailed', 'planning'].includes(localStorage.getItem('dm-detail')) ? localStorage.getItem('dm-detail') : 'brief',
+  busy: false, fleetData: null, fleetMark: 'all', fleetQuery: '',
   recorder: null, stream: null, recording: false, transcribing: false,
   recordChunks: [], recordTimer: null, toastTimer: null,
 };
@@ -172,21 +173,40 @@ function setBusy(value) {
   state.busy = value;
   $('diagnoseButton').disabled = value;
 }
+function autoResizeComposer() {
+  const textarea = $('messageInput');
+  const styles = getComputedStyle(textarea);
+  const minimum = parseFloat(styles.minHeight) || 64;
+  const maximum = parseFloat(styles.maxHeight) || minimum * 2;
+  textarea.style.height = 'auto';
+  const height = Math.min(maximum, Math.max(minimum, textarea.scrollHeight + 2));
+  textarea.style.height = `${height}px`;
+  textarea.style.overflowY = textarea.scrollHeight + 2 > maximum ? 'auto' : 'hidden';
+}
 
+function updateDetailHint() {
+  const hintKeys = {
+    brief: 'detailHintBrief', detailed: 'detailHintDetailed', planning: 'detailHintPlanning',
+  };
+  const hint = t(hintKeys[state.detailMode] || hintKeys.brief);
+  $('detailHint').textContent = hint;
+  $('detailMode').title = `${t('responseMode')}: ${hint}`;
+  $('detailMode').setAttribute('aria-label', `${t('responseMode')}: ${hint}`);
+}
 function applyLanguage() {
   if (!DM_I18N[state.lang]) state.lang = 'ru';
   localStorage.setItem('dm-language', state.lang);
   document.documentElement.lang = state.lang;
   document.title = t('appName');
   $('languageSelect').value = state.lang;
+  $('detailMode').value = state.detailMode;
+  updateDetailHint();
   $('languageSelect').setAttribute('aria-label', t('interfaceLanguage'));
   $('vehicleSelect').setAttribute('aria-label', t('vehicle'));
   $('sessionSelect').setAttribute('aria-label', t('diagnosisNumber'));
   document.querySelector('.agent-status').setAttribute('aria-label', t('agentMode'));
   document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach(element => { element.placeholder = t(element.dataset.i18nPlaceholder); });
-  $('detailMode').title = t('detailMode');
-  $('detailMode').setAttribute('aria-label', t('detailMode'));
   $('messageInput').setAttribute('aria-label', t('questionPlaceholder'));
   $('voiceButton').title = state.recording ? t('stopRecording') : t('voiceInput');
   $('voiceButton').setAttribute('aria-label', state.recording ? t('stopRecording') : t('voiceInput'));
@@ -195,9 +215,12 @@ function applyLanguage() {
   if (state.config) updateAgentBadge();
   if (state.vehicle) selectVehicle();
   if (state.fleetData && !$('fleetView').hidden) fleetSummary(state.fleetData, true);
+  autoResizeComposer();
 }
 function updateAgentBadge() {
-  $('modeBadge').textContent = state.config.agent_mode === 'local' ? t('localPlanner') : 'LLM agent';
+  const local = state.config.agent_mode === 'local';
+  $('modeBadge').textContent = `${t('yourAi')}${local ? ` · ${t('localSuffix')}` : ''}`;
+  document.querySelector('.agent-status').title = local ? t('localPlanner') : t('agentPartner');
   $('demoBadge').hidden = !state.config.demo_kb;
 }
 
@@ -223,6 +246,11 @@ function selectVehicle() {
 }
 
 $('languageSelect').addEventListener('change', event => { state.lang = event.target.value; applyLanguage(); });
+$('detailMode').addEventListener('change', event => {
+  state.detailMode = event.target.value;
+  localStorage.setItem('dm-detail', state.detailMode);
+  updateDetailHint();
+});
 $('vehicleSelect').addEventListener('change', selectVehicle);
 $('diagnoseButton').addEventListener('click', () => send('Получить результат диагностики', t('runDiagnosis')));
 document.querySelectorAll('[data-command]').forEach(button => button.addEventListener('click', () => send(button.dataset.command, button.textContent)));
@@ -230,8 +258,14 @@ document.querySelectorAll('[data-inspection]').forEach(button => button.addEvent
 $('chatForm').addEventListener('submit', event => {
   event.preventDefault();
   const text = $('messageInput').value.trim();
-  if (text) { $('messageInput').value = ''; send(text); }
+  if (text) {
+    $('messageInput').value = '';
+    autoResizeComposer();
+    send(text);
+  }
 });
+$('messageInput').addEventListener('input', autoResizeComposer);
+window.addEventListener('resize', autoResizeComposer);
 
 async function send(message, displayMessage = message) {
   if (state.busy || !state.vehicle) return;
@@ -241,7 +275,7 @@ async function send(message, displayMessage = message) {
   try {
     const result = await api('/api/chat', {method: 'POST', body: JSON.stringify({
       message, conversation_id: state.conversationId, vehicle_id: state.vehicle.vehicle_id,
-      session_id: $('sessionSelect').value, detail_mode: $('detailMode').value, language: state.lang,
+      session_id: $('sessionSelect').value, detail_mode: state.detailMode, language: state.lang,
     })});
     state.conversationId = result.conversation_id;
     localStorage.setItem('dm-conversation', state.conversationId);
@@ -304,16 +338,10 @@ function historyCard(data) {
     const current = check.session_id === currentSession ? ` <span class="repair-tag">${esc(t('current'))}</span>` : '';
     return `<tr><td><strong>${esc(check.session_id)}</strong>${current}</td><td>${esc(localizedTerm(check.status || check.error || '—'))}</td><td>${esc(check.anomaly_type || '—')}</td><td>${fmt(check.anomaly_score)}</td><td>${fmt(check.confidence)}</td><td>${esc(localizedTerm(check.signal_quality || '—'))}</td><td>${esc(localizedTerm(check.decision_state || '—'))}</td></tr>`;
   }).join('');
-  const points = data.checks.map((check, index) => check.anomaly_score === null || check.anomaly_score === undefined ? null : {
-    x: 35 + index * (430 / Math.max(1, data.checks.length - 1)), y: 135 - check.anomaly_score * 110, score: check.anomaly_score,
-  });
-  const path = points.map((point, index) => point ? `${index === 0 || !points[index - 1] ? 'M' : 'L'} ${point.x} ${point.y}` : '').join(' ');
-  const circles = points.filter(Boolean).map(point => `<circle cx="${point.x}" cy="${point.y}" r="6" fill="#16724a"><title>${esc(localizedTerm('score'))}: ${point.score}</title></circle>`).join('');
   const tickets = data.tickets.length ? `<div class="references">${esc(t('tickets'))}: ${data.tickets.map(ticket => `<strong>${esc(ticket.ticket_id)}</strong> (${esc(localizedTerm(ticket.urgency))})`).join(', ')}</div>` : '';
   const vehicle = state.vehicle ? ` · ${esc(state.vehicle.make)} ${esc(state.vehicle.model)}, ${esc(state.vehicle.engine_model)}` : '';
   addCard(`<h3>${esc(t('historyAndScore'))} ${esc(data.vehicle_id)}${vehicle}</h3>
     <div class="history-table-wrap"><table class="history-table"><thead><tr><th>${esc(t('diagnosis'))}</th><th>${esc(t('status'))}</th><th>${esc(t('type'))}</th><th>${esc(localizedTerm('score'))}</th><th>${esc(localizedTerm('confidence'))}</th><th>${esc(t('quality'))}</th><th>${esc(t('decision'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <svg class="chart" viewBox="0 0 500 160" role="img" aria-label="${esc(t('chartAria'))}"><line x1="30" y1="135" x2="480" y2="135" stroke="#aab5ad"/><line x1="30" y1="25" x2="30" y2="135" stroke="#aab5ad"/><text x="4" y="30" font-size="11">1,0</text><text x="4" y="140" font-size="11">0,0</text><path d="${path}" fill="none" stroke="#16724a" stroke-width="3"/>${circles}</svg>
     <div class="reasons">${esc(t('historyDisclaimer'))}</div>${tickets}`);
 }
 function inspectionCard(d) {
@@ -370,10 +398,14 @@ function switchView(fleet) {
   if (fleet) loadFleet();
 }
 $('refreshFleet').addEventListener('click', () => loadFleet(true));
-$('fleetSort').addEventListener('change', event => {
-  state.fleetSort = event.target.value;
+$('fleetSearch').addEventListener('input', event => {
+  state.fleetQuery = event.target.value;
   if (state.fleetData) fleetSummary(state.fleetData, true);
 });
+document.querySelectorAll('[data-fleet-mark]').forEach(button => button.addEventListener('click', () => {
+  state.fleetMark = button.dataset.fleetMark;
+  if (state.fleetData) fleetSummary(state.fleetData, true);
+}));
 async function loadFleet(refresh = false) {
   $('fleetList').textContent = t('loadingFleet');
   try {
@@ -381,22 +413,56 @@ async function loadFleet(refresh = false) {
     fleetSummary(state.fleetData, true);
   } catch (error) { $('fleetList').textContent = error.message; }
 }
-function sortedFleetVehicles(vehicles) {
-  const orders = {
-    quarantine: ['quarantine', 'attention', 'normal'],
-    attention: ['attention', 'quarantine', 'normal'],
-    normal: ['normal', 'attention', 'quarantine'],
+function fleetMarkOf(vehicle) {
+  return vehicle.in_repair ? 'repair' : vehicle.fleet_state;
+}
+function fleetMarkLabel(mark) {
+  return mark === 'repair' ? t('inRepair') : t(mark);
+}
+function filterAndSortFleet(vehicles, dashboard) {
+  const query = state.fleetQuery.trim().toLocaleLowerCase();
+  const priority = {repair: 0, quarantine: 1, unrated: 2, attention: 3, normal: 4};
+  return vehicles
+    .map((vehicle, index) => ({vehicle, index}))
+    .filter(({vehicle}) => {
+      if (dashboard && state.fleetMark !== 'all' && fleetMarkOf(vehicle) !== state.fleetMark) return false;
+      if (!query) return true;
+      const name = [vehicle.vehicle_id, vehicle.make, vehicle.model, vehicle.engine_model].join(' ').toLocaleLowerCase();
+      return name.includes(query);
+    })
+    .sort((a, b) => {
+      const difference = priority[fleetMarkOf(a.vehicle)] - priority[fleetMarkOf(b.vehicle)];
+      return difference || a.index - b.index;
+    })
+    .map(item => item.vehicle);
+}
+function syncFleetMarks(data) {
+  const counts = {
+    all: data.vehicles.length,
+    repair: data.vehicles.filter(vehicle => vehicle.in_repair).length,
+    quarantine: data.counts.quarantine,
+    unrated: data.counts.unrated ?? 0,
+    attention: data.counts.attention,
+    normal: data.counts.normal,
   };
-  const order = orders[state.fleetSort] || orders.quarantine;
-  return vehicles.map((vehicle, index) => ({vehicle, index})).sort((a, b) => {
-    const difference = order.indexOf(a.vehicle.fleet_state) - order.indexOf(b.vehicle.fleet_state);
-    return difference || a.index - b.index;
-  }).map(item => item.vehicle);
+  document.querySelectorAll('[data-fleet-mark]').forEach(button => {
+    button.classList.toggle('active', button.dataset.fleetMark === state.fleetMark);
+    const counter = button.querySelector('[data-fleet-count]');
+    if (counter) counter.textContent = counts[button.dataset.fleetMark] ?? 0;
+  });
+}
+function fleetRows(vehicles) {
+  return vehicles.map(vehicle => {
+    const mark = fleetMarkOf(vehicle);
+    return `<div class="fleet-row" data-vehicle="${esc(vehicle.vehicle_id)}"><strong>${esc(vehicle.vehicle_id)} · ${esc(vehicle.make)} ${esc(vehicle.model)}</strong><span class="state ${esc(mark)}">${esc(fleetMarkLabel(mark))}</span>${vehicle.in_repair && vehicle.fleet_state !== 'normal' ? `<span class="repair-tag">${esc(t(vehicle.fleet_state))}</span>` : ''}<div>${esc(vehicle.engine_model)}</div><div class="reason">${esc(localizeTechnicalTerms(vehicle.reason))}</div></div>`;
+  }).join('');
 }
 function fleetSummary(data, dashboard = false) {
-  const counts = `<div class="count normal"><strong>${data.counts.normal}</strong>${esc(t('normal'))}</div><div class="count attention"><strong>${data.counts.attention}</strong>${esc(t('attention'))}</div><div class="count quarantine"><strong>${data.counts.quarantine}</strong>${esc(t('quarantine'))}</div><div class="count repair"><strong>${data.counts.in_repair}</strong>${esc(t('inRepair'))}</div>`;
-  const rows = sortedFleetVehicles(data.vehicles).map(vehicle => `<div class="fleet-row" data-vehicle="${esc(vehicle.vehicle_id)}"><strong>${esc(vehicle.vehicle_id)} · ${esc(vehicle.make)} ${esc(vehicle.model)}</strong><span class="state ${esc(vehicle.fleet_state)}">${esc(t(vehicle.fleet_state))}</span><div>${esc(vehicle.engine_model)} ${vehicle.in_repair ? `<span class="repair-tag">${esc(t('hasTicket'))}</span>` : ''}</div><div class="reason">${esc(localizeTechnicalTerms(vehicle.reason))}</div></div>`).join('');
+  const counts = `<div class="count normal"><strong>${data.counts.normal}</strong>${esc(t('normal'))}</div><div class="count attention"><strong>${data.counts.attention}</strong>${esc(t('attention'))}</div><div class="count quarantine"><strong>${data.counts.quarantine}</strong>${esc(t('quarantine'))}</div><div class="count unrated"><strong>${data.counts.unrated ?? 0}</strong>${esc(t('unrated'))}</div><div class="count repair"><strong>${data.counts.in_repair}</strong>${esc(t('inRepair'))}</div>`;
+  const visible = filterAndSortFleet(data.vehicles, dashboard);
+  const rows = fleetRows(visible) || `<div class="fleet-empty">${esc(t('noFleetResults'))}</div>`;
   if (dashboard) {
+    syncFleetMarks(data);
     $('fleetCounts').innerHTML = counts;
     $('fleetList').innerHTML = rows;
     $('fleetList').querySelectorAll('[data-vehicle]').forEach(row => row.addEventListener('click', () => openVehicle(row.dataset.vehicle)));
@@ -411,7 +477,7 @@ function openVehicle(id) {
     $('vehicleSelect').selectedIndex = index;
     selectVehicle();
     switchView(false);
-    send('Покажи историю и график', t('history'));
+    send('Покажи историю проверок', t('history'));
   }
 }
 
@@ -443,6 +509,7 @@ async function transcribeRecording(blob) {
       body: blob,
     });
     $('messageInput').value = result.text.trim();
+    autoResizeComposer();
     $('messageInput').focus();
     toast(t('voiceInserted'));
   } catch (error) {

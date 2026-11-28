@@ -24,7 +24,7 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = None
     vehicle_id: str | None = None
     session_id: str | None = None
-    detail_mode: str = "brief"
+    detail_mode: Literal["brief", "detailed", "planning"] = "brief"
     language: Literal["ru", "en", "hi"] = "ru"
 
 
