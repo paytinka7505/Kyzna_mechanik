@@ -154,8 +154,10 @@ class AgentOrchestrator:
                     valid = self._validate_citations(reply, evidence)
                     if not valid:
                         logger.warning(
-                            "citation validation rejected reply (%d chars): %s",
-                            len(reply), reply[:6000],
+                            "citation validation rejected reply (%d chars), evidence=%s: %s",
+                            len(reply),
+                            sorted({(c["manual"], c["pdf_page"]) for c in evidence}),
+                            reply[:6000],
                         )
                         reply = self._evidence_fallback(evidence, response_mode, language)
                     else:
