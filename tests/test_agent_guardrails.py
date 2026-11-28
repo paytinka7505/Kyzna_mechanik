@@ -77,6 +77,14 @@ def test_final_source_section_is_guaranteed_without_duplicates():
     assert AgentOrchestrator._ensure_sources(with_sources, evidence, "ru") == with_sources
     assert AgentOrchestrator._ensure_sources(with_sources, evidence, "ru").count("Источники") == 1
 
+    two_sources = evidence + [{
+        "manual": "Второе руководство", "pdf_page": 32, "chunk_id": "two",
+    }]
+    incomplete = "Рекомендация\n\n**Источники:** Руководство ЯМЗ, PDF стр. 31"
+    normalized = AgentOrchestrator._ensure_sources(incomplete, two_sources, "ru")
+    assert normalized.count("Источники") == 1
+    assert "Второе руководство, PDF стр. 32" in normalized
+
 
 def test_citation_requires_exact_document_and_page_pair():
     evidence = [{"manual": "Правильное руководство", "pdf_page": 31, "chunk_id": "one"}]

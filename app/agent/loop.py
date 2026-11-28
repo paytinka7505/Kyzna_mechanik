@@ -383,9 +383,11 @@ class AgentOrchestrator:
         """Guarantee a final source section without duplicating a model-created one."""
         expected = {(str(c["manual"]).lower(), str(c["pdf_page"])) for c in evidence}
         tail = reply.rstrip()[-1000:].lower()
-        has_heading = bool(re.search(
-            r"(?im)^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:источник|sources?|स्रोत)", tail
-        ))
+        heading_pattern = re.compile(
+            r"(?im)^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:источник|sources?|स्रोत)"
+        )
+        headings = list(heading_pattern.finditer(tail))
+
         def pair_present(manual: str, page: str) -> bool:
             return manual in tail and any(
                 f"{label} {page}" in tail
@@ -393,6 +395,10 @@ class AgentOrchestrator:
             )
 
         has_all_pairs = all(pair_present(manual, page) for manual, page in expected)
-        if has_heading and has_all_pairs:
+        if headings and has_all_pairs:
             return reply.rstrip()
+        if headings:
+            # Replace an incomplete model source section with one canonical block.
+            cut = len(reply.rstrip()) - len(tail) + headings[-1].start()
+            return reply[:cut].rstrip() + "\n\n" + cls._sources(evidence, language)
         return reply.rstrip() + "\n\n" + cls._sources(evidence, language)
