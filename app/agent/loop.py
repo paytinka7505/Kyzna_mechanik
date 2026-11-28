@@ -166,7 +166,11 @@ class AgentOrchestrator:
                             self.tools.retriever.verify_operations(
                                 conversation_id, [c["chunk_id"] for c in evidence], [reply]
                             )
-                        except ToolError:
+                        except ToolError as exc:
+                            logger.warning(
+                                "numeric validation rejected reply: %s; reply=%s",
+                                exc, reply[:3000],
+                            )
                             reply = self._evidence_fallback(evidence, response_mode, language)
                         else:
                             reply = self._ensure_sources(reply, evidence, language)
@@ -340,8 +344,21 @@ class AgentOrchestrator:
             return False
 
         explicitly_covered = set()
+        document_markers = re.compile(
+            r"(?:\bрэ\b|\bрк\b|руководств|manual|handbook|पुस्तिका)", re.IGNORECASE
+        )
         for citation in explicit_pattern.finditer(reply):
             manual = cls._normalize_manual(citation.group("manual"))
+            named_pair = any(
+                candidate_manual in f" {manual} "
+                for candidate_manual, _ in allowed_pairs
+            )
+            if not named_pair:
+                # A table cell like "(PDF стр. 31, 33)" is a page-only reference,
+                # not a claim about a foreign manual. Named wrong manuals still fail.
+                if document_markers.search(citation.group("manual")):
+                    return False
+                continue
             start = int(citation.group("start"))
             end = int(citation.group("end") or start)
             pages = set(range(start, end + 1)) if end >= start else set()
