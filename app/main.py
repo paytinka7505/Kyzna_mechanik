@@ -32,6 +32,12 @@ class InspectionRequest(InspectionInput):
     conversation_id: str | None = None
 
 
+class PrepareDraftRequest(BaseModel):
+    vehicle_id: str
+    session_id: str
+    conversation_id: str | None = None
+
+
 class StepRequest(BaseModel):
     step: int = Field(ge=1, le=100)
     done: bool
@@ -155,6 +161,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = await request.app.state.tools.record_inspection(data, payload.conversation_id)
         request.app.state.storage.audit(
             "inspection_recorded", result, payload.conversation_id,
+        )
+        return result
+
+    @app.post("/api/drafts/prepare")
+    async def prepare_draft(payload: PrepareDraftRequest, request: Request):
+        if payload.vehicle_id:
+            request.app.state.vehicles.get(payload.vehicle_id)
+        if payload.vehicle_id and payload.session_id:
+            request.app.state.vehicles.validate_session(
+                payload.vehicle_id, payload.session_id
+            )
+        conversation_id = payload.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
+        result = await request.app.state.agent.prepare_draft(
+            conversation_id, payload.vehicle_id, payload.session_id,
+        )
+        result["conversation_id"] = conversation_id
+        request.app.state.storage.audit(
+            "prepare_draft", {
+                "vehicle_id": payload.vehicle_id,
+                "session_id": payload.session_id,
+                "reply": result["reply"],
+                "cards": result["cards"],
+            }, conversation_id,
         )
         return result
 

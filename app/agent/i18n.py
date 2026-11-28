@@ -25,6 +25,11 @@ MESSAGES = {
         "en": "No verified manual excerpt was retrieved, so the model's technical answer is hidden. Clarify the question to search again or perform a defect inspection. Norms for another engine must not be used.",
         "hi": "मैनुअल का पुष्ट खंड नहीं मिला, इसलिए मॉडल का तकनीकी उत्तर नहीं दिखाया गया है. प्रश्न स्पष्ट करके फिर खोजें या दोष निरीक्षण कराएँ. दूसरे इंजन के मानक लागू नहीं किए जाते.",
     },
+    "citation_fallback": {
+        "ru": "Ответ модели не прошёл проверку ссылок. Ниже показаны подтверждённые фрагменты найденного руководства.",
+        "en": "The model answer failed citation validation. Verified excerpts from the retrieved manual are shown below.",
+        "hi": "मॉडल उत्तर स्रोत जाँच में असफल रहा. मिले मैनुअल के पुष्ट अंश नीचे दिखाए गए हैं.",
+    },
     "invalid_citations": {
         "ru": "Ответ модели не прошёл проверку ссылок, поэтому не показан. Повторите вопрос или используйте найденные источники:\n",
         "en": "The model's answer failed citation validation and is hidden. Ask again or use the retrieved sources:\n",

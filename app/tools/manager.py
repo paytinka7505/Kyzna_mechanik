@@ -207,7 +207,15 @@ class ToolManager:
     ) -> dict[str, Any] | None:
         if diagnosis["ml"].get("anomaly_type") != "F08":
             return None
-        if not any("регулир" in operation.lower() for operation in operations):
+
+        def changes_timing(operation: str) -> bool:
+            text = operation.lower()
+            return (
+                any(term in text for term in ("регулир", "опережен", "совмест", "метк"))
+                and any(term in text for term in ("впрыск", "опережен", "метк", "муфт"))
+            )
+
+        if not any(changes_timing(operation) for operation in operations):
             return None
         vehicle_id = diagnosis["vehicle_id"]
         session_id = diagnosis["session_id"]

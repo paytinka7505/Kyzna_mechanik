@@ -254,6 +254,7 @@ $('detailMode').addEventListener('change', event => {
 $('vehicleSelect').addEventListener('change', selectVehicle);
 $('diagnoseButton').addEventListener('click', () => send('Получить результат диагностики', t('runDiagnosis')));
 document.querySelectorAll('[data-command]').forEach(button => button.addEventListener('click', () => send(button.dataset.command, button.textContent)));
+document.querySelector('[data-action="prepare-draft"]').addEventListener('click', prepareDraft);
 document.querySelectorAll('[data-inspection]').forEach(button => button.addEventListener('click', () => recordInspection(button.dataset.inspection)));
 $('chatForm').addEventListener('submit', event => {
   event.preventDefault();
@@ -301,6 +302,28 @@ async function recordInspection(result) {
     const nextAction = t(result === 'mismatch' ? 'inspectionMismatchNext' : 'inspectionMatchNext');
     addMessage(`${t('inspectionSaved')}: ${t(result === 'mismatch' ? 'marksMismatch' : 'marksMatch')}. ${nextAction}`);
     inspectionCard(inspection);
+  } catch (error) {
+    loading.remove();
+    addMessage(`${t('error')}: ${error.message}`, 'assistant', true);
+  } finally { setBusy(false); }
+}
+async function prepareDraft() {
+  if (state.busy || !state.vehicle) return;
+  setBusy(true);
+  addMessage(t('draftTicket'), 'user');
+  const loading = addMessage(t('preparingDraft'), 'loading', true);
+  try {
+    const result = await api('/api/drafts/prepare', {method: 'POST', body: JSON.stringify({
+      vehicle_id: state.vehicle.vehicle_id,
+      session_id: $('sessionSelect').value,
+      conversation_id: state.conversationId,
+    })});
+    state.conversationId = result.conversation_id;
+    localStorage.setItem('dm-conversation', state.conversationId);
+    loading.remove();
+    const draft = (result.cards || []).find(card => card.kind === 'draft');
+    addMessage(draft ? t('draftReady') : result.reply);
+    for (const card of result.cards || []) renderCard(card);
   } catch (error) {
     loading.remove();
     addMessage(`${t('error')}: ${error.message}`, 'assistant', true);

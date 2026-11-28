@@ -67,6 +67,17 @@ class AgentOrchestrator:
             conversation_id, vehicle_id, session_id, message, detail_mode, language
         )
 
+    async def prepare_draft(
+        self, conversation_id: str, vehicle_id: str, session_id: str,
+    ) -> dict[str, Any]:
+        """Explicit ticket action: deterministic extraction, never free-form LLM JSON."""
+        result = await self.local.handle(
+            conversation_id, vehicle_id, session_id,
+            "Оформи заявку на ремонт", "brief",
+        )
+        result["planner"] = "deterministic-draft"
+        return result
+
     async def _llm_loop(
         self, conversation_id, vehicle_id, session_id, message, detail_mode, language="ru"
     ):
@@ -77,7 +88,9 @@ class AgentOrchestrator:
             f"{RESPONSE_MODE_GUIDANCE[response_mode]} "
             "Язык интерфейса и обязательный язык всего ответа: "
             f"{LANGUAGE_NAMES.get(language, LANGUAGE_NAMES['en'])} ({language}). "
-            "Не используй внутренние коды решений."
+            "Не используй внутренние коды решений. Выполняй не более двух успешных "
+            "вызовов search_manual на один ответ и после получения достаточных фрагментов "
+            "сразу переходи к ответу."
         )
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -88,11 +101,26 @@ class AgentOrchestrator:
         events = []
         evidence = []
         hard_safe_reply = None
-        for _ in range(self.settings.max_llm_calls_per_action):
+        manual_searches = 0
+        search_budget_notice = False
+        call_budget = self.settings.max_llm_calls_per_action
+        for call_index in range(call_budget):
+            force_final = bool(evidence) and call_index == call_budget - 1
+            if force_final:
+                messages.append({
+                    "role": "system",
+                    "content": (
+                        "Лимит поиска исчерпан. Ответь сейчас без вызова инструментов, "
+                        "используя только уже полученные фрагменты и точные ссылки."
+                    ),
+                })
             payload = {
                 "model": self.settings.llm_model, "messages": messages,
-                "tools": TOOLS, "tool_choice": "auto", "temperature": 0.1,
+                "temperature": 0.1,
             }
+            if not force_final:
+                payload["tools"] = TOOLS
+                payload["tool_choice"] = "auto"
             try:
                 async with httpx.AsyncClient(timeout=self.settings.llm_timeout_seconds) as client:
                     response = await client.post(
@@ -120,14 +148,14 @@ class AgentOrchestrator:
                 elif evidence:
                     valid = self._validate_citations(reply, evidence)
                     if not valid:
-                        reply = localized_message("invalid_citations", language) + self._sources(evidence, language)
+                        reply = self._evidence_fallback(evidence, response_mode, language)
                     else:
                         try:
                             self.tools.retriever.verify_operations(
                                 conversation_id, [c["chunk_id"] for c in evidence], [reply]
                             )
                         except ToolError:
-                            reply = localized_message("unverified_number", language) + self._sources(evidence, language)
+                            reply = self._evidence_fallback(evidence, response_mode, language)
                         else:
                             reply = self._ensure_sources(reply, evidence, language)
                 return {"reply": reply, "cards": cards, "tool_events": events, "planner": "llm"}
@@ -139,7 +167,14 @@ class AgentOrchestrator:
                     args = json.loads(call["function"].get("arguments") or "{}")
                 except json.JSONDecodeError:
                     args = {}
-                result = await self.tools.dispatch(name, args, conversation_id, vehicle_id)
+                if name == "search_manual" and manual_searches >= 2:
+                    result = ToolError(
+                        "SEARCH_BUDGET_EXHAUSTED",
+                        "Лимит поиска исчерпан: не вызывай search_manual снова, "
+                        "сформируй ответ по уже полученным подтверждённым фрагментам",
+                    ).as_dict()
+                else:
+                    result = await self.tools.dispatch(name, args, conversation_id, vehicle_id)
                 events.append({"name": name, "ok": result["ok"]})
                 if result["ok"]:
                     if name == "run_diagnosis":
@@ -151,6 +186,7 @@ class AgentOrchestrator:
                         }:
                             hard_safe_reply = safe_diagnosis_text(result["data"], language)
                     elif name == "search_manual":
+                        manual_searches += 1
                         evidence.extend(result["data"]["chunks"])
                     elif name == "record_inspection":
                         cards.append({"kind": "inspection", "data": result["data"]})
@@ -166,10 +202,40 @@ class AgentOrchestrator:
                     "role": "tool", "tool_call_id": call["id"],
                     "content": json.dumps(result, ensure_ascii=False),
                 })
+            if manual_searches >= 2 and not search_budget_notice:
+                search_budget_notice = True
+                messages.append({
+                    "role": "system",
+                    "content": (
+                        "Получены два набора подтверждённых фрагментов. "
+                        "Не вызывай search_manual снова; сформируй итоговый ответ "
+                        "с точными ссылками на документы и страницы."
+                    ),
+                })
+        if evidence:
+            return {
+                "reply": self._evidence_fallback(evidence, response_mode, language),
+                "cards": cards, "tool_events": events, "planner": "llm-evidence-fallback",
+            }
         return {
-            "reply": localized_message("limited", language),
+            "reply": hard_safe_reply or localized_message("limited", language),
             "cards": cards, "tool_events": events, "planner": "llm-limited",
         }
+
+    def _evidence_fallback(
+        self, evidence: list[dict], response_mode: str, language: str,
+    ) -> str:
+        data = {
+            "chunks": evidence,
+            "demo": any(chunk.get("demo") for chunk in evidence),
+        }
+        if response_mode == "planning":
+            body = self.local.planning_answer(data)
+        else:
+            body = self.local.manual_answer(
+                data, detailed=response_mode == "detailed"
+            )
+        return localized_message("citation_fallback", language) + "\n\n" + body
 
     @staticmethod
     def _allows_reply_without_manual(message: str, events: list[dict]) -> bool:
@@ -188,28 +254,57 @@ class AgentOrchestrator:
         return any(event["ok"] and event["name"] in structured_tools for event in events)
 
     @staticmethod
-    def _validate_citations(reply: str, evidence: list[dict]) -> bool:
-        citations = list(re.finditer(
-            r"(?P<manual>[^;\n]+?),\s*PDF\s+(?:стр\.?|page|पृष्ठ)\s*(?P<page>\d+)",
-            reply, flags=re.IGNORECASE,
-        ))
-        all_pages = re.findall(
-            r"PDF\s+(?:стр\.?|page|पृष्ठ)\s*(\d+)", reply, flags=re.IGNORECASE
+    def _normalize_manual(value: str) -> str:
+        value = value.lower().replace("ё", "е")
+        value = re.sub(
+            r"(?:источник(?:и)?|документ|sources?|स्रोत)\s*:?", " ", value,
+            flags=re.IGNORECASE,
         )
-        if len(citations) != len(all_pages):
+        value = re.sub(r"[^\wа-я]+", " ", value, flags=re.IGNORECASE)
+        return re.sub(r"\s+", " ", value).strip()
+
+    @classmethod
+    def _validate_citations(cls, reply: str, evidence: list[dict]) -> bool:
+        citation_pattern = re.compile(
+            r"(?P<manual>[^\n;|]+?)\s*[,;|]\s*(?:PDF\s*)?"
+            r"(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*"
+            r"(?P<start>\d+)(?:\s*[-–—]\s*(?P<end>\d+))?",
+            flags=re.IGNORECASE,
+        )
+        citations = list(citation_pattern.finditer(reply))
+        page_mentions = [
+            int(page) for page in re.findall(
+                r"(?:PDF\s*)?(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*(\d+)",
+                reply, flags=re.IGNORECASE,
+            )
+        ]
+        if not citations or not page_mentions:
             return False
-        allowed = {(str(c["manual"]).strip(), str(c["pdf_page"])) for c in evidence}
-        found = False
+
+        allowed_pairs = {
+            (cls._normalize_manual(str(chunk["manual"])), int(chunk["pdf_page"]))
+            for chunk in evidence
+        }
+        allowed_pages = {page for _, page in allowed_pairs}
+        if any(page not in allowed_pages for page in page_mentions):
+            return False
+
         for citation in citations:
-            found = True
-            manual = citation.group("manual").strip()
-            manual = re.sub(
-                r"^(?:источник(?:ы)?|документ|source|स्रोत)\s*:\s*", "", manual,
-                flags=re.IGNORECASE,
-            ).strip()
-            if (manual, citation.group("page")) not in allowed:
+            manual = cls._normalize_manual(citation.group("manual"))
+            start = int(citation.group("start"))
+            end = int(citation.group("end") or start)
+            pages = set(range(start, end + 1)) if end >= start else set()
+            if not pages or any(page not in allowed_pages for page in pages):
                 return False
-        return found
+            if any(
+                not any(
+                    candidate_manual in f" {manual} " and candidate_page == page
+                    for candidate_manual, candidate_page in allowed_pairs
+                )
+                for page in pages
+            ):
+                return False
+        return True
 
     @staticmethod
     def _sources(evidence: list[dict], language: str = "ru") -> str:

@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 from app.agent.loop import AgentOrchestrator
 from app.tools.manager import ToolManager
@@ -89,6 +90,86 @@ def test_citation_requires_exact_document_and_page_pair():
     assert AgentOrchestrator._validate_citations(
         "Source: Правильное руководство, PDF page 31", evidence,
     )
+    assert AgentOrchestrator._validate_citations(
+        "**Источник:** [Правильное руководство], PDF стр. 31.", evidence,
+    )
+    ranged = [{"manual": "236.01.01 РК", "pdf_page": page, "chunk_id": str(page)}
+              for page in (257, 258)]
+    assert AgentOrchestrator._validate_citations(
+        "Источники: 236.01.01 РК, PDF стр. 257–258", ranged,
+    )
+    assert not AgentOrchestrator._validate_citations(
+        "Источники: Чужое руководство, PDF стр. 257–258", ranged,
+    )
+
+
+class ToolCallResponse:
+    status_code = 200
+
+    def json(self):
+        return {"choices": [{"message": {
+            "role": "assistant", "content": None,
+            "tool_calls": [{
+                "id": "call-search", "type": "function",
+                "function": {
+                    "name": "search_manual",
+                    "arguments": json.dumps({
+                        "engine": "ЯМЗ-236М2",
+                        "query": "турбокомпрессор наддув осмотр",
+                        "top_k": 2,
+                    }, ensure_ascii=False),
+                },
+            }],
+        }}]}
+
+
+class SearchLoopClient:
+    payloads = []
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def post(self, *args, **kwargs):
+        payload = kwargs["json"]
+        type(self).payloads.append(payload)
+        if "tools" in payload:
+            return ToolCallResponse()
+        return FakeResponse("Ответ без проверяемых ссылок.")
+
+
+def test_search_loop_forces_final_answer_and_uses_evidence_fallback(
+    monkeypatch, settings, vehicles, storage, retriever,
+):
+    settings.agent_mode = "llm"
+    settings.llm_api_key = "test-key"
+    settings.max_llm_calls_per_action = 4
+    SearchLoopClient.payloads = []
+    monkeypatch.setattr("app.agent.loop.httpx.AsyncClient", SearchLoopClient)
+    agent = AgentOrchestrator(settings, ToolManager(settings, vehicles, storage, retriever))
+
+    async def scenario():
+        return await agent.handle(
+            "search-loop", "А002АА777", "S-02-01",
+            "Найди процедуру проверки турбокомпрессора", language="ru",
+        )
+
+    result = asyncio.run(scenario())
+    assert len(SearchLoopClient.payloads) == 4
+    assert "tools" in SearchLoopClient.payloads[-2]
+    assert "tools" not in SearchLoopClient.payloads[-1]
+    assert "Превышен безопасный лимит" not in result["reply"]
+    assert "подтверждённые фрагменты" in result["reply"].lower()
+    assert "**Источники:**" in result["reply"]
+    assert sum(
+        event["name"] == "search_manual" and event["ok"]
+        for event in result["tool_events"]
+    ) == 2
 
 
 def test_llm_receives_explicit_response_mode_instructions(

@@ -138,6 +138,10 @@ class LocalAgent:
                 candidate_steps = self.extract_steps(candidate["excerpt"])
                 if len(candidate_steps) < 2:
                     candidate_steps = self.extract_operations(candidate["excerpt"])
+                if code == "F08":
+                    timing_steps = self.extract_timing_operations(candidate["excerpt"])
+                    if timing_steps:
+                        candidate_steps = timing_steps
                 if candidate_steps:
                     chunk = candidate
                     operations = candidate_steps
@@ -270,6 +274,31 @@ class LocalAgent:
             if candidate and len(candidate) <= limit:
                 return candidate
         return ""
+
+    @staticmethod
+    def extract_timing_operations(text: str) -> list[str]:
+        """Keep the exact F08 timing actions instead of unrelated pump-install steps."""
+        timing_terms = ("метк", "опережен", "впрыск", "муфт")
+        action_terms = (
+            "совмест", "отрегулир", "регулир", "установ", "затян",
+            "ослабить", "провернуть", "проворач",
+        )
+        operations = []
+        cleaned = re.sub(r"\s+", " ", text)
+        for sentence in re.split(r"(?<=[.!?;])\s+", cleaned):
+            candidate = sentence.strip(" \n\r\t-–—;")
+            lower = candidate.lower()
+            if len(candidate) < 25 or len(candidate) > 900:
+                continue
+            if any(term in lower for term in timing_terms) and any(
+                term in lower for term in action_terms
+            ):
+                operations.append(candidate)
+        direct_timing = [
+            operation for operation in operations
+            if any(term in operation.lower() for term in ("метк", "опережен", "впрыск"))
+        ]
+        return (direct_timing or operations)[:4]
 
     @staticmethod
     def extract_operations(text: str) -> list[str]:
