@@ -26,9 +26,19 @@ MESSAGES = {
         "hi": "मैनुअल का पुष्ट खंड नहीं मिला, इसलिए मॉडल का तकनीकी उत्तर नहीं दिखाया गया है. प्रश्न स्पष्ट करके फिर खोजें या दोष निरीक्षण कराएँ. दूसरे इंजन के मानक लागू नहीं किए जाते.",
     },
     "citation_fallback": {
-        "ru": "Ответ модели не прошёл проверку ссылок. Ниже показаны подтверждённые фрагменты найденного руководства.",
-        "en": "The model answer failed citation validation. Verified excerpts from the retrieved manual are shown below.",
-        "hi": "मॉडल उत्तर स्रोत जाँच में असफल रहा. मिले मैनुअल के पुष्ट अंश नीचे दिखाए गए हैं.",
+        "ru": "Ответ модели не прошёл проверку ссылок и скрыт. Проверенные страницы руководства:",
+        "en": "The model answer failed citation validation and is hidden. Verified manual pages:",
+        "hi": "मॉडल उत्तर स्रोत जाँच में असफल रहा और छिपाया गया है. सत्यापित मैनुअल पृष्ठ:",
+    },
+    "normal_no_plan": {
+        "ru": "В последней записи отклонений не обнаружено. План ремонта не составляется: подтверждённого дефекта нет. Если нужен конкретный технический норматив, задайте вопрос по руководству.",
+        "en": "No deviations were found in the latest recording. No repair plan is produced because there is no confirmed defect. Ask a specific manual question if a technical value is needed.",
+        "hi": "नवीनतम रिकॉर्डिंग में कोई विचलन नहीं मिला. पुष्ट दोष न होने के कारण मरम्मत योजना नहीं बनाई जाती. तकनीकी मानक चाहिए तो मैनुअल पर स्पष्ट प्रश्न पूछें.",
+    },
+    "normal_release": {
+        "ru": "В последней записи отклонений не обнаружено, поэтому план ремонта не требуется. Это не подтверждает полную исправность автомобиля. Прямого разрешения на перегон или выпуск в найденном руководстве нет; отсутствие запрета не является разрешением. Решение принимает механик/ОТК.",
+        "en": "No deviations were found in the latest recording, so no repair plan is needed. This does not prove the vehicle is fully serviceable. The retrieved manual gives no direct permission to drive or release it; absence of a prohibition is not permission. The mechanic/QC team decides.",
+        "hi": "नवीनतम रिकॉर्डिंग में कोई विचलन नहीं मिला, इसलिए मरम्मत योजना आवश्यक नहीं है. यह वाहन के पूरी तरह ठीक होने की पुष्टि नहीं है. मिले मैनुअल में चलाने या रवाना करने की सीधी अनुमति नहीं है; निषेध का अभाव अनुमति नहीं है. निर्णय मैकेनिक/OTK लेता है.",
     },
     "invalid_citations": {
         "ru": "Ответ модели не прошёл проверку ссылок, поэтому не показан. Повторите вопрос или используйте найденные источники:\n",

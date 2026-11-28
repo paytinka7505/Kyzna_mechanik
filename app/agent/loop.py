@@ -59,6 +59,25 @@ class AgentOrchestrator:
             return await self.local.handle(
                 conversation_id, vehicle_id, session_id, message, detail_mode
             )
+        if vehicle_id and session_id and (
+            detail_mode == "planning" or self._is_release_question(message)
+        ):
+            try:
+                diagnosis = await self.tools.run_diagnosis(vehicle_id, session_id)
+            except ToolError:
+                diagnosis = None
+            if diagnosis and diagnosis["decision"]["state"] == "NORMAL":
+                key = (
+                    "normal_release"
+                    if self._is_release_question(message)
+                    else "normal_no_plan"
+                )
+                return {
+                    "reply": localized_message(key, language),
+                    "cards": [{"kind": "diagnosis", "data": diagnosis}],
+                    "tool_events": [{"name": "run_diagnosis", "ok": True}],
+                    "planner": "llm-normal-guard",
+                }
         if not self.settings.llm_api_key or self.settings.llm_api_key == "replace_me":
             return {
                 "reply": localized_message("llm_key_missing", language),
@@ -103,6 +122,7 @@ class AgentOrchestrator:
         events = []
         evidence = []
         hard_safe_reply = None
+        normal_guard_reply = None
         manual_searches = 0
         search_budget_notice = False
         call_budget = self.settings.max_llm_calls_per_action
@@ -189,6 +209,17 @@ class AgentOrchestrator:
                             "UNCERTAIN", "INSUFFICIENT_CONFIDENCE",
                         }:
                             hard_safe_reply = safe_diagnosis_text(result["data"], language)
+                        elif state == "NORMAL" and (
+                            response_mode == "planning"
+                            or self._is_release_question(message)
+                        ):
+                            key = (
+                                "normal_release"
+                                if self._is_release_question(message)
+                                else "normal_no_plan"
+                            )
+                            normal_guard_reply = localized_message(key, language)
+                            hard_safe_reply = normal_guard_reply
                         elif result["data"]["decision"].get("can_describe_defect"):
                             target_query = procedure_query(
                                 result["data"]["engine_model"],
@@ -235,6 +266,12 @@ class AgentOrchestrator:
                     "role": "tool", "tool_call_id": call["id"],
                     "content": json.dumps(result, ensure_ascii=False),
                 })
+                if normal_guard_reply:
+                    return {
+                        "reply": normal_guard_reply,
+                        "cards": cards, "tool_events": events,
+                        "planner": "llm-normal-guard",
+                    }
             for note in server_search_notes:
                 messages.append({"role": "system", "content": note})
             if manual_searches >= 2 and not search_budget_notice:
@@ -260,17 +297,19 @@ class AgentOrchestrator:
     def _evidence_fallback(
         self, evidence: list[dict], response_mode: str, language: str,
     ) -> str:
-        data = {
-            "chunks": evidence,
-            "demo": any(chunk.get("demo") for chunk in evidence),
-        }
-        if response_mode == "planning":
-            body = self.local.planning_answer(data)
-        else:
-            body = self.local.manual_answer(
-                data, detailed=response_mode == "detailed"
-            )
-        return localized_message("citation_fallback", language) + "\n\n" + body
+        return (
+            localized_message("citation_fallback", language)
+            + "\n\n"
+            + self._sources(evidence, language)
+        )
+
+    @staticmethod
+    def _is_release_question(message: str) -> bool:
+        text = message.lower()
+        return any(term in text for term in (
+            "перегн", "своим ходом", "выпуск", "в рейс",
+            "drive", "tow", "release", "चलाकर", "रवाना",
+        ))
 
     @staticmethod
     def _allows_reply_without_manual(message: str, events: list[dict]) -> bool:

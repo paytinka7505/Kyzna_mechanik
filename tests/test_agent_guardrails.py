@@ -200,12 +200,95 @@ def test_search_loop_forces_final_answer_and_uses_evidence_fallback(
     assert "tools" in SearchLoopClient.payloads[-2]
     assert "tools" not in SearchLoopClient.payloads[-1]
     assert "Превышен безопасный лимит" not in result["reply"]
-    assert "подтверждённые фрагменты" in result["reply"].lower()
-    assert "**Источники:**" in result["reply"]
+    assert "проверенные страницы" in result["reply"].lower()
+    assert "Источники:" in result["reply"]
+    assert "Проверка по разделу" not in result["reply"]
+    assert "СОДЕРЖАНИЕ" not in result["reply"]
     assert sum(
         event["name"] == "search_manual" and event["ok"]
         for event in result["tool_events"]
     ) == 2
+
+
+class DiagnosisCallResponse:
+    status_code = 200
+
+    def json(self):
+        return {"choices": [{"message": {
+            "role": "assistant", "content": None,
+            "tool_calls": [{
+                "id": "call-diagnosis", "type": "function",
+                "function": {
+                    "name": "run_diagnosis",
+                    "arguments": json.dumps({
+                        "vehicle_id": "А002АА777", "session_id": "S-02-01",
+                    }, ensure_ascii=False),
+                },
+            }],
+        }}]}
+
+
+class DiagnosisOnceClient:
+    payloads = []
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def post(self, *args, **kwargs):
+        type(self).payloads.append(kwargs["json"])
+        return DiagnosisCallResponse()
+
+
+class NormalML:
+    async def diagnose(self, vehicle_id, session_id):
+        from app.domain import MLDiagnosis
+        return MLDiagnosis(
+            vehicle_id=vehicle_id, session_id=session_id, status="normal",
+            anomaly_score=0.21, confidence=0.88, signal_quality="good",
+            description="normal", model_version="test",
+        )
+
+
+def test_normal_diagnosis_blocks_repair_plan_and_release_instructions(
+    monkeypatch, settings, vehicles, storage, retriever,
+):
+    settings.agent_mode = "llm"
+    settings.llm_api_key = "test-key"
+    monkeypatch.setattr("app.agent.loop.httpx.AsyncClient", DiagnosisOnceClient)
+    tools = ToolManager(
+        settings, vehicles, storage, retriever, ml_client=NormalML(),
+    )
+    agent = AgentOrchestrator(settings, tools)
+
+    async def scenario():
+        return await agent.handle(
+            "normal", "А002АА777", "S-02-01",
+            "Можно ли перегнать машину своим ходом?", language="ru",
+        )
+
+    result = asyncio.run(scenario())
+    assert result["planner"] == "llm-normal-guard"
+    assert result["tool_events"] == [{"name": "run_diagnosis", "ok": True}]
+    assert "план ремонта не требуется" in result["reply"].lower()
+    assert "прямого разрешения" in result["reply"].lower()
+    assert "Этап 1" not in result["reply"]
+
+    async def planning_scenario():
+        return await agent.handle(
+            "normal-plan", "А002АА777", "S-02-01",
+            "Составь план ремонта", detail_mode="planning", language="ru",
+        )
+
+    planned = asyncio.run(planning_scenario())
+    assert planned["planner"] == "llm-normal-guard"
+    assert "план ремонта не составляется" in planned["reply"].lower()
+    assert "Этап 1" not in planned["reply"]
 
 
 def test_llm_receives_explicit_response_mode_instructions(
