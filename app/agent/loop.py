@@ -315,12 +315,12 @@ class AgentOrchestrator:
         explicit_pattern = re.compile(
             r"(?P<manual>[^\n;|]+?)\s*[,;|]\s*(?:PDF\s*)?"
             r"(?:стр\.?|страниц[аы]?|page|p\.|pp\.|पृष्ठ)\s*"
-            r"(?P<start>\d+)(?:[ \t]*[-–—][ \t]*(?P<end>\d+))?",
+            r"(?P<start>\d+)(?:[ \t]*[-–][ \t]*(?P<end>\d+))?",
             flags=re.IGNORECASE,
         )
         page_pattern = re.compile(
             r"(?:PDF\s*)?(?:стр\.?|страниц[аы]?|page|p\.|pp\.|पृष्ठ)\s*"
-            r"(?P<start>\d+)(?:[ \t]*[-–—][ \t]*(?P<end>\d+))?",
+            r"(?P<start>\d+)(?:[ \t]*[-–][ \t]*(?P<end>\d+))?",
             flags=re.IGNORECASE,
         )
         allowed_pairs = {

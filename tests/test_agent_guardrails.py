@@ -97,6 +97,11 @@ def test_citation_requires_exact_document_and_page_pair():
         "- Второе руководство, PDF стр. 32",
         multiline,
     )
+    assert AgentOrchestrator._validate_citations(
+        "Проверить зазор 0,20–0,40 мм — Правильное руководство, "
+        "PDF стр. 31 — не путать с диапазоном страниц.",
+        evidence,
+    )
     table_pages = [
         {"manual": "Правильное руководство", "pdf_page": page, "chunk_id": str(page)}
         for page in (31, 33)
