@@ -155,7 +155,7 @@ class AgentOrchestrator:
                     if not valid:
                         logger.warning(
                             "citation validation rejected reply (%d chars): %s",
-                            len(reply), reply[:2000],
+                            len(reply), reply[:6000],
                         )
                         reply = self._evidence_fallback(evidence, response_mode, language)
                     else:
