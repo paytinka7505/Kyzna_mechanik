@@ -305,7 +305,7 @@ class ManualRetriever:
     @staticmethod
     def _numeric_key(value: str) -> str:
         text = value.lower().replace("ё", "е")
-        text = text.replace("²", "2").replace("³", "3").replace("⁻", "-")
+        text = text.replace("²", "2").replace("³", "3").replace("¹", "1").replace("⁻", "-")
         text = text.replace("º", "°").replace("˚", "°")
         text = re.sub(r"\bот\s+", "", text)
         text = re.sub(r"\s+до\s+", "-", text)
@@ -328,7 +328,19 @@ class ManualRetriever:
         for operation in operations:
             for match in number_with_unit.finditer(operation):
                 value = self._numeric_key(match.group(0))
-                if value not in evidence:
+                if value in evidence:
+                    continue
+                number_key = self._numeric_key(match.group("value"))
+                unit_key = self._numeric_key(match.group("unit"))
+                numbers = set(re.findall(r"\d+(?:\.\d+)?", number_key))
+                found = False
+                for unit_match in re.finditer(re.escape(unit_key), evidence):
+                    context = evidence[max(0, unit_match.start() - 24):unit_match.start()]
+                    nearby = set(re.findall(r"\d+(?:\.\d+)?", context))
+                    if numbers and numbers <= nearby:
+                        found = True
+                        break
+                if not found:
                     raise ToolError(
                         "UNVERIFIED_OPERATION",
                         f"Норматив «{match.group(0)}» отсутствует в найденном фрагменте",
