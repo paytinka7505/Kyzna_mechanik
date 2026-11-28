@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from typing import Any
 
@@ -14,6 +15,7 @@ from app.tools.definitions import TOOLS
 from app.tools.manager import ToolManager
 
 
+logger = logging.getLogger(__name__)
 RESPONSE_MODE_GUIDANCE = {
     "brief": (
         "Формат ответа: КРАТКО. Начни с прямого ответа или вердикта. Затем дай не более "
@@ -151,6 +153,10 @@ class AgentOrchestrator:
                 elif evidence:
                     valid = self._validate_citations(reply, evidence)
                     if not valid:
+                        logger.warning(
+                            "citation validation rejected reply (%d chars): %s",
+                            len(reply), reply[:2000],
+                        )
                         reply = self._evidence_fallback(evidence, response_mode, language)
                     else:
                         try:
