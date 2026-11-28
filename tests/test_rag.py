@@ -36,6 +36,21 @@ def test_unverified_ocr_reference_is_rejected(retriever):
     assert error.value.code == "UNVERIFIED_REFERENCE"
 
 
+def test_numeric_ranges_accept_typographic_variants(retriever):
+    retriever.by_id["ranges"] = {
+        "chunk_id": "ranges",
+        "text": (
+            "Момент силы затяжки от 32 до 40 Н·м. "
+            "Давление масла 400…635 кПа (4,1—6,5 кгс/см2)."
+        ),
+    }
+    retriever._evidence["ranges"].add("ranges")
+    retriever.verify_operations(
+        "ranges", ["ranges"],
+        ["Затянуть 32–40 Н·м; давление 400…635 кПа (4.1-6.5 кгс/см²)."],
+    )
+
+
 def test_unverified_number_is_rejected(retriever):
     results = retriever.search("ЯМЗ-536", "момент затяжки крышек коренных подшипников", 1)
     retriever.register_evidence("numbers", results)

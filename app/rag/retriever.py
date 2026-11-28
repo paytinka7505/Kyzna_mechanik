@@ -302,15 +302,32 @@ class ManualRetriever:
             )
         return chunk
 
+    @staticmethod
+    def _numeric_key(value: str) -> str:
+        text = value.lower().replace("ё", "е")
+        text = text.replace("²", "2").replace("³", "3").replace("⁻", "-")
+        text = text.replace("º", "°").replace("˚", "°")
+        text = re.sub(r"\bот\s+", "", text)
+        text = re.sub(r"\s+до\s+", "-", text)
+        text = text.replace("…", "-")
+        text = re.sub(r"[–—−]", "-", text)
+        text = text.replace("·", "").replace("×", "").replace("x", "")
+        text = text.replace(",", ".")
+        return re.sub(r"\s+", "", text)
+
     def verify_operations(self, conversation_id: str, chunk_ids: list[str], operations: list[str]) -> None:
-        evidence = normalize_space(self.evidence_text(conversation_id, chunk_ids)).replace(",", ".")
+        evidence = self._numeric_key(
+            normalize_space(self.evidence_text(conversation_id, chunk_ids))
+        )
         number_with_unit = re.compile(
-            r"\d+(?:[.,]\d+)?\s*(?:Н\s*[·×x]?\s*м|кгс\s*[·×x]?\s*м|МПа|кПа|мм|см|°С|%)",
+            r"(?P<value>\d+(?:[.,]\d+)?(?:\s*(?:[-–—−…]|до)\s*\d+(?:[.,]\d+)?)?)\s*"
+            r"(?P<unit>Н\s*[·×x]?\s*м|кгс\s*[·×x]?\s*м|кгс/см[²2]|"
+            r"МПа|кПа|Па|мм|см|°С|%|мин-1|мин⁻¹|об/мин|л/мин|кВт|Вт|кг|г)",
             re.IGNORECASE,
         )
         for operation in operations:
             for match in number_with_unit.finditer(operation):
-                value = normalize_space(match.group(0)).replace(",", ".")
+                value = self._numeric_key(match.group(0))
                 if value not in evidence:
                     raise ToolError(
                         "UNVERIFIED_OPERATION",

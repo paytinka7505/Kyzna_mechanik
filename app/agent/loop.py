@@ -310,12 +310,12 @@ class AgentOrchestrator:
     def _validate_citations(cls, reply: str, evidence: list[dict]) -> bool:
         explicit_pattern = re.compile(
             r"(?P<manual>[^\n;|]+?)\s*[,;|]\s*(?:PDF\s*)?"
-            r"(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*"
+            r"(?:стр\.?|страниц[аы]?|page|p\.|pp\.|पृष्ठ)\s*"
             r"(?P<start>\d+)(?:[ \t]*[-–—][ \t]*(?P<end>\d+))?",
             flags=re.IGNORECASE,
         )
         page_pattern = re.compile(
-            r"(?:PDF\s*)?(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*"
+            r"(?:PDF\s*)?(?:стр\.?|страниц[аы]?|page|p\.|pp\.|पृष्ठ)\s*"
             r"(?P<start>\d+)(?:[ \t]*[-–—][ \t]*(?P<end>\d+))?",
             flags=re.IGNORECASE,
         )
@@ -384,7 +384,7 @@ class AgentOrchestrator:
         def pair_present(manual: str, page: str) -> bool:
             return manual in tail and any(
                 f"{label} {page}" in tail
-                for label in ("стр.", "page", "पृष्ठ")
+                for label in ("стр.", "page", "p.", "पृष्ठ")
             )
 
         has_all_pairs = all(pair_present(manual, page) for manual, page in expected)

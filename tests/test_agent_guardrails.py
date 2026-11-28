@@ -101,6 +101,9 @@ def test_citation_requires_exact_document_and_page_pair():
         "Source: Правильное руководство, PDF page 31", evidence,
     )
     assert AgentOrchestrator._validate_citations(
+        "**Sources**\n- Правильное руководство, PDF p. 31", evidence,
+    )
+    assert AgentOrchestrator._validate_citations(
         "**Источник:** [Правильное руководство], PDF стр. 31.", evidence,
     )
     ranged = [{"manual": "236.01.01 РК", "pdf_page": page, "chunk_id": str(page)}
