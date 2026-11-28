@@ -86,7 +86,9 @@ def test_citation_requires_exact_document_and_page_pair():
     assert not AgentOrchestrator._validate_citations(
         "Источник: Чужое руководство, PDF стр. 31", evidence,
     )
-    assert not AgentOrchestrator._validate_citations("PDF стр. 31", evidence)
+    assert AgentOrchestrator._validate_citations("PDF стр. 31", evidence)
+    ambiguous = evidence + [{"manual": "Другое руководство", "pdf_page": 31, "chunk_id": "two"}]
+    assert not AgentOrchestrator._validate_citations("PDF стр. 31", ambiguous)
     assert AgentOrchestrator._validate_citations(
         "Source: Правильное руководство, PDF page 31", evidence,
     )

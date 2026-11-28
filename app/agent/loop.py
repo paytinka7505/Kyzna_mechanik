@@ -299,44 +299,57 @@ class AgentOrchestrator:
 
     @classmethod
     def _validate_citations(cls, reply: str, evidence: list[dict]) -> bool:
-        citation_pattern = re.compile(
+        explicit_pattern = re.compile(
             r"(?P<manual>[^\n;|]+?)\s*[,;|]\s*(?:PDF\s*)?"
             r"(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*"
             r"(?P<start>\d+)(?:\s*[-–—]\s*(?P<end>\d+))?",
             flags=re.IGNORECASE,
         )
-        citations = list(citation_pattern.finditer(reply))
-        page_mentions = [
-            int(page) for page in re.findall(
-                r"(?:PDF\s*)?(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*(\d+)",
-                reply, flags=re.IGNORECASE,
-            )
-        ]
-        if not citations or not page_mentions:
-            return False
-
+        page_pattern = re.compile(
+            r"(?:PDF\s*)?(?:стр\.?|страниц[аы]?|page|पृष्ठ)\s*"
+            r"(?P<start>\d+)(?:\s*[-–—]\s*(?P<end>\d+))?",
+            flags=re.IGNORECASE,
+        )
         allowed_pairs = {
             (cls._normalize_manual(str(chunk["manual"])), int(chunk["pdf_page"]))
             for chunk in evidence
         }
-        allowed_pages = {page for _, page in allowed_pairs}
-        if any(page not in allowed_pages for page in page_mentions):
+        manuals_by_page: dict[int, set[str]] = {}
+        for manual, page in allowed_pairs:
+            manuals_by_page.setdefault(page, set()).add(manual)
+
+        mentioned_pages = set()
+        for page_match in page_pattern.finditer(reply):
+            start = int(page_match.group("start"))
+            end = int(page_match.group("end") or start)
+            if end < start:
+                return False
+            mentioned_pages.update(range(start, end + 1))
+        if not mentioned_pages or any(
+            page not in manuals_by_page for page in mentioned_pages
+        ):
             return False
 
-        for citation in citations:
+        explicitly_covered = set()
+        for citation in explicit_pattern.finditer(reply):
             manual = cls._normalize_manual(citation.group("manual"))
             start = int(citation.group("start"))
             end = int(citation.group("end") or start)
             pages = set(range(start, end + 1)) if end >= start else set()
-            if not pages or any(page not in allowed_pages for page in pages):
+            if not pages:
                 return False
-            if any(
-                not any(
+            for page in pages:
+                if not any(
                     candidate_manual in f" {manual} " and candidate_page == page
                     for candidate_manual, candidate_page in allowed_pairs
-                )
-                for page in pages
-            ):
+                ):
+                    return False
+                explicitly_covered.add(page)
+
+        # A page-only reference is safe only when that page identifies exactly
+        # one manual in the retrieved evidence. Ambiguous pages require a title.
+        for page in mentioned_pages - explicitly_covered:
+            if len(manuals_by_page[page]) != 1:
                 return False
         return True
 
