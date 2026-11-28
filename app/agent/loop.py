@@ -1,5 +1,4 @@
 import json
-import logging
 import re
 from typing import Any
 
@@ -15,7 +14,6 @@ from app.tools.definitions import TOOLS
 from app.tools.manager import ToolManager
 
 
-logger = logging.getLogger(__name__)
 RESPONSE_MODE_GUIDANCE = {
     "brief": (
         "Формат ответа: КРАТКО. Начни с прямого ответа или вердикта. Затем дай не более "
@@ -154,23 +152,13 @@ class AgentOrchestrator:
                 elif evidence:
                     valid = self._validate_citations(reply, evidence)
                     if not valid:
-                        logger.warning(
-                            "citation validation rejected reply (%d chars), evidence=%s: %s",
-                            len(reply),
-                            sorted({(c["manual"], c["pdf_page"]) for c in evidence}),
-                            reply[:6000],
-                        )
                         reply = self._evidence_fallback(evidence, response_mode, language)
                     else:
                         try:
                             self.tools.retriever.verify_operations(
                                 conversation_id, [c["chunk_id"] for c in evidence], [reply]
                             )
-                        except ToolError as exc:
-                            logger.warning(
-                                "numeric validation rejected reply: %s; reply=%s",
-                                exc, reply[:3000],
-                            )
+                        except ToolError:
                             reply = self._evidence_fallback(evidence, response_mode, language)
                         else:
                             reply = self._ensure_sources(reply, evidence, language)
